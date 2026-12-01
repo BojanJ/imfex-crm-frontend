@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useI18n } from '@/lib/i18n-context';
 import { imfexStore, useImfexStore, generateTempPassword } from '@/lib/store';
+import { apiClient, ApiError } from '@/lib/api-client';
 import {
   useAuditLogsQuery,
   useCompanySettingsQuery,
@@ -61,6 +62,8 @@ export default function SettingsPage() {
   );
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatusMsg, setSyncStatusMsg] = useState('');
+  const [isRunningRetention, setIsRunningRetention] = useState(false);
+  const [retentionDaysInput, setRetentionDaysInput] = useState(365);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
   const [isResetting, setIsResetting] = useState(false);
@@ -97,6 +100,25 @@ export default function SettingsPage() {
     toast.success('Синхронизацијата е завршена!', 'Базата на податоци е успешно синхронизирана со PostgreSQL.');
     setSyncStatusMsg('Чистењето и синхронизацијата се успешно завршени!');
     setTimeout(() => setSyncStatusMsg(''), 4000);
+  };
+
+  const handleRunRetentionCleanup = async () => {
+    setIsRunningRetention(true);
+    try {
+      const days = Math.max(30, Math.min(3650, Math.floor(Number(retentionDaysInput) || 365)));
+      const res = await apiClient.admin.runRetentionCleanup({ auditRetentionDays: days });
+      const summaryText =
+        locale === 'mk'
+          ? `Избришани истечени токени: ${res.deletedResetTokens}, стари логови (>${res.auditRetentionDays} дена): ${res.deletedAuditLogs}.`
+          : `Deleted expired tokens: ${res.deletedResetTokens}, old audit logs (>${res.auditRetentionDays} days): ${res.deletedAuditLogs}.`;
+      toast.success(t('settings.gdpr_retention_success'), summaryText);
+      setSyncStatusMsg(summaryText);
+      setTimeout(() => setSyncStatusMsg(''), 6000);
+    } catch (err) {
+      toast.error(t('settings.gdpr_retention_error'), err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setIsRunningRetention(false);
+    }
   };
 
   const handleExecuteFullReset = async () => {
@@ -952,6 +974,40 @@ export default function SettingsPage() {
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
                 <span>{isSyncing ? t('settings.sync_running') : t('settings.sync_btn')}</span>
               </button>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            title={t('settings.gdpr_retention_title')}
+            subtitle={t('settings.gdpr_retention_subtitle')}
+            icon={<ShieldCheck className="w-4 h-4" />}
+          >
+            <div className="space-y-4">
+              <p className="text-muted-foreground">{t('settings.gdpr_retention_desc')}</p>
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <label className="block font-medium text-muted-foreground">
+                    {t('settings.gdpr_retention_days_label')}
+                  </label>
+                  <input
+                    type="number"
+                    min={30}
+                    max={3650}
+                    value={retentionDaysInput}
+                    onChange={(e) => setRetentionDaysInput(Number(e.target.value))}
+                    className="h-9 w-36 px-3 rounded-lg border border-border bg-background text-foreground font-mono outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRunRetentionCleanup()}
+                  disabled={isRunningRetention}
+                  className="h-9 px-4 font-medium rounded-lg border border-border bg-background hover:bg-muted text-foreground inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+                  <span>{isRunningRetention ? t('settings.gdpr_retention_running') : t('settings.gdpr_retention_btn')}</span>
+                </button>
+              </div>
             </div>
           </SectionCard>
 

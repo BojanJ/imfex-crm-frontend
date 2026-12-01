@@ -79,3 +79,8 @@ export function canDeleteRecords(role?: UserRole | string | null): boolean {
 export function canManageSettings(role?: UserRole | string | null): boolean {
   return role === 'SUPER_ADMIN';
 }
+
+/** Can execute GDPR / ZZLP actions (customer DSAR data export, anonymization, retention cleanup) */
+export function canManageGdpr(role?: UserRole | string | null): boolean {
+  return role === 'SUPER_ADMIN';
+}

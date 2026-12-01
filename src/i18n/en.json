@@ -406,7 +406,17 @@
     "tab_invoices": "Invoices & Balance",
     "no_offers": "No offers found for this customer.",
     "no_projects": "No projects found for this customer.",
-    "no_invoices": "No sales invoices issued for this customer."
+    "no_invoices": "No sales invoices issued for this customer.",
+    "gdpr_export_btn": "GDPR Export (JSON)",
+    "gdpr_exporting": "Exporting...",
+    "gdpr_export_success": "Customer personal data bundle exported.",
+    "gdpr_export_error": "Failed to export customer data.",
+    "gdpr_anonymize_btn": "Anonymize (GDPR)",
+    "gdpr_anonymize_title": "Anonymize Customer Personal Data (GDPR)",
+    "gdpr_anonymize_message": "This permanently scrubs personal identifiers (name, email, phone, address, tax ID, notes, installation contact/signature, and client documents) for \"{name}\". Statutory invoice numbers and accounting totals remain intact for tax compliance. This cannot be undone.",
+    "gdpr_anonymize_confirm": "Yes, anonymize data",
+    "gdpr_anonymize_success": "Customer personal data has been anonymized.",
+    "gdpr_anonymize_error": "Failed to anonymize customer."
   },
   "customer_modal": {
     "add_title": "Add New Customer",
@@ -749,7 +759,15 @@
     "hourly_labor_rate": "Service hourly rate (€/hr)",
     "min_margin_pct": "Min margin alert (%)",
     "eur_to_mkd_rate": "FX Rate (1 € = MKD)",
-    "bank_account_warning": "Bank account is blank — invoices and PDFs will not display payment details."
+    "bank_account_warning": "Bank account is blank — invoices and PDFs will not display payment details.",
+    "gdpr_retention_title": "GDPR Data Retention Cleanup",
+    "gdpr_retention_subtitle": "Storage limitation (Art. 5(1)(e)) — runs automatically every 24h",
+    "gdpr_retention_desc": "Purges expired/used password reset tokens and audit log entries older than the configured retention period.",
+    "gdpr_retention_days_label": "Audit log retention (days, min 30)",
+    "gdpr_retention_btn": "Run Retention Cleanup",
+    "gdpr_retention_running": "Cleaning up...",
+    "gdpr_retention_success": "Retention cleanup completed.",
+    "gdpr_retention_error": "Failed to run retention cleanup."
   },
   "users": {
     "title": "User Accounts & Permissions",

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   computeAgingAndVatSummary,
@@ -16,6 +18,7 @@ import {
   canEmailInvoices,
   canEmailOffers,
   canManageCatalog,
+  canManageGdpr,
   canManageSettings,
   canViewFinance,
   canViewOffers,
@@ -327,6 +330,17 @@ describe('Pure Selectors & R2 Regression Guards (IMP-08, IMP-12)', () => {
     expect(canManageSettings('SUPER_ADMIN')).toBe(true);
     expect(canManageSettings('SALES')).toBe(false);
     expect(canManageSettings('ACCOUNTANT')).toBe(false);
+
+    expect(canManageGdpr('SUPER_ADMIN')).toBe(true);
+    expect(canManageGdpr('SALES')).toBe(false);
+    expect(canManageGdpr('ACCOUNTANT')).toBe(false);
+    expect(canManageGdpr('TECHNICIAN')).toBe(false);
+    expect(canManageGdpr('USER')).toBe(false);
+  });
+
+  it('never writes PII/business collections to browser localStorage in store.ts (GDPR-01)', () => {
+    const storeSource = fs.readFileSync(path.resolve(__dirname, '../store.ts'), 'utf8');
+    expect(storeSource).not.toMatch(/localStorage\.setItem\s*\(/);
   });
 
   it('computes unbilled completed projects, AR/AP aging buckets, VAT summary & safe CSV export (BIZ-08, BIZ-09, BIZ-10)', () => {

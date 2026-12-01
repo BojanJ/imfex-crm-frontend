@@ -126,6 +126,23 @@ export const apiClient = {
     save: (payload: Partial<Customer>) =>
       requestJson<Customer>('/api/customers', { method: 'POST', body: JSON.stringify(payload) }),
     remove: (id: string) => requestJson<{ success: boolean; id: string }>(`/api/customers/${id}`, { method: 'DELETE' }),
+    exportData: (id: string) =>
+      requestJson<Record<string, unknown>>(`/api/customers/${id}/data-export`),
+    anonymize: (id: string, options: { deleteDocuments?: boolean; reason?: string } = {}) =>
+      requestJson<{
+        success: boolean;
+        customerId: string;
+        anonymizedLabel: string;
+        anonymizedAt: string;
+        summary: Record<string, number>;
+      }>(`/api/customers/${id}/anonymize`, {
+        method: 'POST',
+        body: JSON.stringify({
+          confirm: 'ANONYMIZE_CUSTOMER',
+          deleteDocuments: options.deleteDocuments ?? true,
+          ...(options.reason ? { reason: options.reason } : {}),
+        }),
+      }),
   },
 
   offers: {
@@ -282,6 +299,18 @@ export const apiClient = {
       requestJson<{ success: boolean; message: string }>('/api/admin/reset-database', {
         method: 'POST',
         body: JSON.stringify({ confirm: 'RESET_DATABASE' }),
+      }),
+    runRetentionCleanup: (options: { auditRetentionDays?: number; resetTokenRetentionDays?: number } = {}) =>
+      requestJson<{
+        success: boolean;
+        executedAt: string;
+        auditRetentionDays: number;
+        resetTokenRetentionDays: number;
+        deletedResetTokens: number;
+        deletedAuditLogs: number;
+      }>('/api/admin/retention-cleanup', {
+        method: 'POST',
+        body: JSON.stringify(options),
       }),
   },
 

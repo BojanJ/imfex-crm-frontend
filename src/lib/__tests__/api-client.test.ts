@@ -134,4 +134,42 @@ describe('Typed apiClient & TanStack Query Client (IMP-02)', () => {
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body).invoiceNumber).toBe('FAK-2026-0001');
   });
+
+  it('calls GDPR customer export, anonymization, and retention cleanup endpoints properly', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.endsWith('/api/customers/c-9/data-export')) {
+        return Promise.resolve(new Response(JSON.stringify({ subject: { id: 'c-9' }, summary: { offers: 1 } }), { status: 200 }));
+      }
+      if (url.endsWith('/api/customers/c-9/anonymize')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ success: true, customerId: 'c-9', anonymizedLabel: 'Anonymized Customer #C9', anonymizedAt: '2026-12-01', summary: {} }),
+            { status: 200 }
+          )
+        );
+      }
+      if (url.endsWith('/api/admin/retention-cleanup')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ success: true, executedAt: '2026-12-01', auditRetentionDays: 365, resetTokenRetentionDays: 7, deletedResetTokens: 2, deletedAuditLogs: 5 }),
+            { status: 200 }
+          )
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 404 }));
+    });
+    globalThis.fetch = fetchMock;
+
+    const exp = await apiClient.customers.exportData('c-9');
+    expect((exp as any).subject.id).toBe('c-9');
+
+    const anon = await apiClient.customers.anonymize('c-9', { deleteDocuments: true });
+    expect(anon.success).toBe(true);
+    const anonBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(anonBody.confirm).toBe('ANONYMIZE_CUSTOMER');
+
+    const ret = await apiClient.admin.runRetentionCleanup({ auditRetentionDays: 365 });
+    expect(ret.deletedResetTokens).toBe(2);
+    expect(ret.deletedAuditLogs).toBe(5);
+  });
 });

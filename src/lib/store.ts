@@ -115,15 +115,37 @@ class ImfexStore {
   private version: number = 0;
   private listeners: Array<() => void> = [];
 
+  private purgeLegacyBusinessLocalStorage() {
+    if (typeof window === 'undefined') return;
+    const legacyKeys = [
+      'imfex_clean_state_v1',
+      'imfex_calendar_events',
+      'imfex_inventory_movements',
+      'imfex_stock_overlay',
+      'imfex_spec_defaults_overlay',
+      'imfex_offer_specs_overlay',
+      'imfex_project_flow_overlay',
+      'imfex_purchase_invoices',
+      'imfex_sales_invoices',
+      'imfex_dispatch_notes',
+      'imfex_payments',
+      'imfex_project_attachments',
+      'imfex_client_documents',
+    ];
+    for (const key of legacyKeys) {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // ignore storage access errors
+      }
+    }
+  }
+
   constructor() {
     if (typeof window !== 'undefined') {
-      if (localStorage.getItem('imfex_clean_state_v1') !== 'true') {
-        localStorage.removeItem('imfex_calendar_events');
-        localStorage.removeItem('imfex_inventory_movements');
-        localStorage.removeItem('imfex_stock_overlay');
-        localStorage.removeItem('imfex_project_flow_overlay');
-        localStorage.setItem('imfex_clean_state_v1', 'true');
-      }
+      // GDPR-01: Purge any legacy PII/business-entity data previously cached in browser localStorage.
+      // Business data stays strictly in memory (backed by PostgreSQL API); only UI theme/locale remain in localStorage.
+      this.purgeLegacyBusinessLocalStorage();
 
       const storedUser = sessionStorage.getItem('imfex_current_user');
       const storedToken = sessionStorage.getItem('imfex_auth_token');
@@ -135,93 +157,6 @@ class ImfexStore {
         sessionStorage.removeItem('imfex_current_user');
       }
 
-      const storedEvents = localStorage.getItem('imfex_calendar_events');
-      if (storedEvents) {
-        try {
-          this.calendarEvents = JSON.parse(storedEvents);
-        } catch (e) {}
-      }
-
-      const storedMoves = localStorage.getItem('imfex_inventory_movements');
-      if (storedMoves) {
-        try {
-          this.movements = JSON.parse(storedMoves);
-        } catch (e) {}
-      }
-
-      const storedStock = localStorage.getItem('imfex_stock_overlay');
-      if (storedStock) {
-        try {
-          this.stockOverlay = JSON.parse(storedStock);
-        } catch (e) {}
-      }
-
-      const storedSpecDefaults = localStorage.getItem('imfex_spec_defaults_overlay');
-      if (storedSpecDefaults) {
-        try {
-          this.specDefaultsOverlay = JSON.parse(storedSpecDefaults);
-        } catch (e) {}
-      }
-
-      const storedOfferSpecs = localStorage.getItem('imfex_offer_specs_overlay');
-      if (storedOfferSpecs) {
-        try {
-          this.offerSpecsOverlay = JSON.parse(storedOfferSpecs);
-        } catch (e) {}
-      }
-
-      const storedProjFlow = localStorage.getItem('imfex_project_flow_overlay');
-      if (storedProjFlow) {
-        try {
-          this.projectFlowOverlay = JSON.parse(storedProjFlow);
-        } catch (e) {}
-      }
-
-      const allowFinanceCache = canViewFinance(this.currentUser?.role);
-      if (allowFinanceCache) {
-        const storedPurchases = localStorage.getItem('imfex_purchase_invoices');
-        if (storedPurchases) {
-          try {
-            this.purchaseInvoices = JSON.parse(storedPurchases);
-          } catch (e) {}
-        }
-
-        const storedSales = localStorage.getItem('imfex_sales_invoices');
-        if (storedSales) {
-          try {
-            this.salesInvoices = JSON.parse(storedSales);
-          } catch (e) {}
-        }
-
-        const storedDispatches = localStorage.getItem('imfex_dispatch_notes');
-        if (storedDispatches) {
-          try {
-            this.dispatchNotes = JSON.parse(storedDispatches);
-          } catch (e) {}
-        }
-
-        const storedPayments = localStorage.getItem('imfex_payments');
-        if (storedPayments) {
-          try {
-            this.payments = JSON.parse(storedPayments);
-          } catch (e) {}
-        }
-      }
-
-      const storedProjectAttachments = localStorage.getItem('imfex_project_attachments');
-      if (storedProjectAttachments) {
-        try {
-          this.projectAttachments = JSON.parse(storedProjectAttachments);
-        } catch (e) {}
-      }
-
-      const storedDocuments = localStorage.getItem('imfex_client_documents');
-      if (storedDocuments) {
-        try {
-          this.documents = JSON.parse(storedDocuments);
-        } catch (e) {}
-      }
-
       this.ensureWarehouseCatalog();
       if (this.currentUser && getAuthToken()) {
         this.fetchInitialDataFromBackend();
@@ -229,20 +164,9 @@ class ImfexStore {
     }
   }
 
-  private safeSetLocalStorage(key: string, value: string): boolean {
-    if (typeof window === 'undefined') return false;
-    try {
-      localStorage.setItem(key, value);
-      return true;
-    } catch (e) {
-      console.warn(`localStorage quota/write notice for ${key}:`, e);
-      return false;
-    }
-  }
-
   private persistProjectAttachments(): boolean {
-    if (typeof window === 'undefined') return false;
-    return this.safeSetLocalStorage('imfex_project_attachments', JSON.stringify(this.projectAttachments));
+    // GDPR-01: Do not persist client/project attachments to localStorage; state lives in memory + PostgreSQL/Object Storage.
+    return true;
   }
 
   private clientDocToProjectAttachment(doc: ClientDocument): ProjectAttachment | null {
@@ -330,28 +254,12 @@ class ImfexStore {
   }
 
   private persistClientDocuments(): boolean {
-    if (typeof window === 'undefined') return false;
-    // Strip heavy data: URLs from imfex_client_documents to avoid duplicating base64 in localStorage;
-    // dataUrls are resolved from projectAttachments on read.
-    const lightDocs = this.documents.map((d) =>
-      d.fileUrl && d.fileUrl.startsWith('data:') ? { ...d, fileUrl: '' } : d
-    );
-    return this.safeSetLocalStorage('imfex_client_documents', JSON.stringify(lightDocs));
+    // GDPR-01: Keep client document metadata strictly in memory; persisted in PostgreSQL/Object Storage.
+    return true;
   }
 
   private persistWarehouseState() {
-    if (typeof window !== 'undefined') {
-      this.safeSetLocalStorage('imfex_inventory_movements', JSON.stringify(this.movements));
-      this.safeSetLocalStorage('imfex_stock_overlay', JSON.stringify(this.stockOverlay));
-      this.safeSetLocalStorage('imfex_spec_defaults_overlay', JSON.stringify(this.specDefaultsOverlay));
-      this.safeSetLocalStorage('imfex_offer_specs_overlay', JSON.stringify(this.offerSpecsOverlay));
-      this.safeSetLocalStorage('imfex_project_flow_overlay', JSON.stringify(this.projectFlowOverlay));
-      this.safeSetLocalStorage('imfex_purchase_invoices', JSON.stringify(this.purchaseInvoices));
-      this.safeSetLocalStorage('imfex_sales_invoices', JSON.stringify(this.salesInvoices));
-      this.safeSetLocalStorage('imfex_dispatch_notes', JSON.stringify(this.dispatchNotes));
-      this.safeSetLocalStorage('imfex_payments', JSON.stringify(this.payments));
-      this.persistClientDocuments();
-    }
+    // GDPR-01: Do not persist financial, dispatch, payment, or client records to browser localStorage.
   }
 
   public ensureWarehouseCatalog() {
@@ -578,9 +486,6 @@ class ImfexStore {
         const dbEvents = await resCal.json();
         if (Array.isArray(dbEvents)) {
           this.calendarEvents = dbEvents;
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('imfex_calendar_events', JSON.stringify(this.calendarEvents));
-          }
         }
       }
 
@@ -835,20 +740,7 @@ class ImfexStore {
       this.offerSpecsOverlay = {};
       this.projectFlowOverlay = {};
       this.projectAttachments = {};
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('imfex_calendar_events');
-        localStorage.removeItem('imfex_inventory_movements');
-        localStorage.removeItem('imfex_stock_overlay');
-        localStorage.removeItem('imfex_spec_defaults_overlay');
-        localStorage.removeItem('imfex_offer_specs_overlay');
-        localStorage.removeItem('imfex_project_flow_overlay');
-        localStorage.removeItem('imfex_project_attachments');
-        localStorage.removeItem('imfex_client_documents');
-        localStorage.removeItem('imfex_purchase_invoices');
-        localStorage.removeItem('imfex_sales_invoices');
-        localStorage.removeItem('imfex_dispatch_notes');
-        localStorage.removeItem('imfex_payments');
-      }
+      this.purgeLegacyBusinessLocalStorage();
       await this.fetchInitialDataFromBackend();
       this.notifyListeners();
     } catch (e) {
@@ -874,18 +766,7 @@ class ImfexStore {
     this.payments = [];
     this.projectAttachments = {};
     this.isLoadedFromBackend = false;
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('imfex_purchase_invoices');
-      localStorage.removeItem('imfex_sales_invoices');
-      localStorage.removeItem('imfex_dispatch_notes');
-      localStorage.removeItem('imfex_payments');
-      localStorage.removeItem('imfex_client_documents');
-      localStorage.removeItem('imfex_project_attachments');
-      localStorage.removeItem('imfex_calendar_events');
-      localStorage.removeItem('imfex_inventory_movements');
-      localStorage.removeItem('imfex_stock_overlay');
-      localStorage.removeItem('imfex_project_flow_overlay');
-    }
+    this.purgeLegacyBusinessLocalStorage();
     void queryClient.cancelQueries();
     queryClient.clear();
   }
@@ -2409,9 +2290,6 @@ class ImfexStore {
     } else {
       this.calendarEvents.push(event);
     }
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('imfex_calendar_events', JSON.stringify(this.calendarEvents));
-    }
     this.notifyListeners();
 
     const baseUrl = getApiUrl();
@@ -2423,9 +2301,6 @@ class ImfexStore {
       .then(async (res) => {
         if (!res.ok) {
           this.calendarEvents = snapshot;
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('imfex_calendar_events', JSON.stringify(this.calendarEvents));
-          }
           this.notifyListeners();
           toast.error('Грешка при зачувување на настанот');
           return;
@@ -2437,9 +2312,6 @@ class ImfexStore {
             this.calendarEvents[freshIdx] = { ...event, ...savedEvent };
           } else {
             this.calendarEvents.push({ ...event, ...savedEvent });
-          }
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('imfex_calendar_events', JSON.stringify(this.calendarEvents));
           }
           this.notifyListeners();
         }
@@ -2456,9 +2328,6 @@ class ImfexStore {
   deleteCalendarEvent(id: string) {
     const snapshot = [...this.calendarEvents];
     this.calendarEvents = this.calendarEvents.filter((e) => e.id !== id);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('imfex_calendar_events', JSON.stringify(this.calendarEvents));
-    }
     this.notifyListeners();
 
     const baseUrl = getApiUrl();
@@ -2468,9 +2337,6 @@ class ImfexStore {
       .then((res) => {
         if (!res.ok) {
           this.calendarEvents = snapshot;
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('imfex_calendar_events', JSON.stringify(this.calendarEvents));
-          }
           this.notifyListeners();
           toast.error('Грешка при бришење на настанот');
         }

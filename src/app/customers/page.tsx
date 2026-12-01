@@ -7,11 +7,15 @@ import { Customer, Offer } from '@/types';
 import { imfexStore, useImfexStore } from '@/lib/store';
 import {
   canDeleteRecords,
+  canManageGdpr,
   canViewFinance,
   canViewOffers,
   canWriteCustomers,
   canWriteOffers,
 } from '@/lib/rbac';
+import { apiClient, ApiError } from '@/lib/api-client';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/query-client';
 import { useCustomersQuery, useDeleteCustomerMutation } from '@/lib/queries';
 import { formatDate } from '@/lib/date-format';
 import { formatCurrency } from '@/lib/formatters';
@@ -45,6 +49,8 @@ import {
   X,
   Briefcase,
   Receipt,
+  ShieldAlert,
+  UserX,
 } from 'lucide-react';
 import { toast } from '@/components/ui/toastr';
 import { ConfirmModal } from '@/components/ui/confirm-modal';
@@ -69,6 +75,7 @@ function customerTypeVariant(type: string): BadgeVariant {
 export default function CustomersPage() {
   const { t, locale } = useI18n();
   useImfexStore();
+  const queryClient = useQueryClient();
   const customersQuery = useCustomersQuery();
   const deleteCustomerMutation = useDeleteCustomerMutation();
 
@@ -78,6 +85,9 @@ export default function CustomersPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
+  const [customerToAnonymize, setCustomerToAnonymize] = useState<Customer | null>(null);
+  const [isExportingGdpr, setIsExportingGdpr] = useState(false);
+  const [isAnonymizingGdpr, setIsAnonymizingGdpr] = useState(false);
   const [previewOffer, setPreviewOffer] = useState<Offer | null>(null);
 
   const currentRole = imfexStore.getCurrentRole();
@@ -86,6 +96,7 @@ export default function CustomersPage() {
   const showOffers = canViewOffers(currentRole);
   const showFinance = canViewFinance(currentRole);
   const allowDelete = canDeleteRecords(currentRole);
+  const allowGdpr = canManageGdpr(currentRole);
 
   const [activeCustomerDetail, setActiveCustomerDetail] = useState<Customer | null>(null);
   const [detailTab, setDetailTab] = useState<'OFFERS' | 'PROJECTS' | 'INVOICES' | 'DOCS' | 'EQUIPMENT' | 'SERVICE'>(
@@ -101,6 +112,58 @@ export default function CustomersPage() {
   const handleDelete = (id: string) => {
     const found = customers.find((c) => c.id === id);
     if (found) setCustomerToDelete(found);
+  };
+
+  const handleGdprExport = async (customer: Customer) => {
+    setIsExportingGdpr(true);
+    try {
+      const bundle = await apiClient.customers.exportData(customer.id);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const shortId = customer.id.replace(/-/g, '').slice(0, 8);
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `gdpr-export-${shortId}-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(t('customers.gdpr_export_success'));
+    } catch (err) {
+      toast.error(t('customers.gdpr_export_error'), err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setIsExportingGdpr(false);
+    }
+  };
+
+  const handleConfirmAnonymize = async () => {
+    if (!customerToAnonymize) return;
+    const targetId = customerToAnonymize.id;
+    setIsAnonymizingGdpr(true);
+    try {
+      await apiClient.customers.anonymize(targetId, { deleteDocuments: true });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.customers }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.salesInvoices }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.dispatchNotes }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.payments }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.documents }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.calendarEvents }),
+      ]);
+      await imfexStore.fetchInitialDataFromBackend();
+      if (activeCustomerDetail?.id === targetId) {
+        const refreshed = imfexStore.getCustomers().find((c) => c.id === targetId) || null;
+        setActiveCustomerDetail(refreshed);
+      }
+      toast.success(t('customers.gdpr_anonymize_success'));
+    } catch (err) {
+      toast.error(t('customers.gdpr_anonymize_error'), err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setIsAnonymizingGdpr(false);
+      setCustomerToAnonymize(null);
+    }
   };
 
   const filtered = customers.filter((c) => {
@@ -393,6 +456,36 @@ export default function CustomersPage() {
                 </button>
               </div>
             </div>
+
+            {/* GDPR / ZZLP Admin Data-Subject Controls (SUPER_ADMIN only) */}
+            {allowGdpr && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-muted/30 border border-border/80 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                  <ShieldAlert className="w-3.5 h-3.5 text-primary" />
+                  <span>GDPR / ЗЗЛП</span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isExportingGdpr}
+                    onClick={() => void handleGdprExport(activeCustomerDetail)}
+                    className="h-7 px-2.5 text-[11px] font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3 h-3 text-primary" />
+                    <span>{isExportingGdpr ? t('customers.gdpr_exporting') : t('customers.gdpr_export_btn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isAnonymizingGdpr}
+                    onClick={() => setCustomerToAnonymize(activeCustomerDetail)}
+                    className="h-7 px-2.5 text-[11px] font-medium rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <UserX className="w-3 h-3" />
+                    <span>{t('customers.gdpr_anonymize_btn')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* BIZ-14: Customer 360 Financial Summary Strip */}
             {activeCustFinance && (
@@ -807,6 +900,20 @@ export default function CustomersPage() {
           setCustomerToDelete(null);
         }}
         onCancel={() => setCustomerToDelete(null)}
+      />
+
+      {/* GDPR Anonymize Customer Confirm Modal */}
+      <ConfirmModal
+        isOpen={Boolean(customerToAnonymize)}
+        title={t('customers.gdpr_anonymize_title')}
+        message={t('customers.gdpr_anonymize_message').replace(
+          '{name}',
+          customerToAnonymize?.companyName || customerToAnonymize?.name || ''
+        )}
+        confirmLabel={t('customers.gdpr_anonymize_confirm')}
+        variant="danger"
+        onConfirm={() => void handleConfirmAnonymize()}
+        onCancel={() => !isAnonymizingGdpr && setCustomerToAnonymize(null)}
       />
     </div>
   );
