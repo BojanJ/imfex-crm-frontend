@@ -710,42 +710,63 @@ class ImfexStore {
     }
   }
 
-  async resetDatabaseToFreshState() {
+  async resetDatabaseToFreshState(password: string): Promise<{
+    success: boolean;
+    message: string;
+    preservedUsersCount: number;
+    storageObjectsDeleted: number;
+    deletedCounts: Record<string, number>;
+  }> {
     const baseUrl = getApiUrl();
-    try {
-      const res = await authFetch(`${baseUrl}/api/admin/reset-database`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: 'RESET_DATABASE' }),
-      }).catch(() => null);
-      if (!res || !res.ok) {
-        return;
-      }
-      this.categories = [];
-      this.products = [];
-      this.customers = [];
-      this.offers = [];
-      this.projects = [];
-      this.serviceTickets = [];
-      this.installedItems = [];
-      this.documents = [];
-      this.calendarEvents = [];
-      this.movements = [];
-      this.purchaseInvoices = [];
-      this.salesInvoices = [];
-      this.dispatchNotes = [];
-      this.payments = [];
-      this.stockOverlay = {};
-      this.specDefaultsOverlay = {};
-      this.offerSpecsOverlay = {};
-      this.projectFlowOverlay = {};
-      this.projectAttachments = {};
-      this.purgeLegacyBusinessLocalStorage();
-      await this.fetchInitialDataFromBackend();
-      this.notifyListeners();
-    } catch (e) {
-      console.warn('Database reset notice:', e);
+    const res = await authFetch(`${baseUrl}/api/admin/reset-database`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: 'RESET_DATABASE', password }),
+    });
+
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        typeof payload?.error === 'string' && payload.error.trim()
+          ? payload.error
+          : `System reset failed with status ${res.status}.`
+      );
     }
+
+    this.categories = [];
+    this.products = [];
+    this.customers = [];
+    this.offers = [];
+    this.projects = [];
+    this.serviceTickets = [];
+    this.installedItems = [];
+    this.documents = [];
+    this.calendarEvents = [];
+    this.movements = [];
+    this.purchaseInvoices = [];
+    this.salesInvoices = [];
+    this.dispatchNotes = [];
+    this.payments = [];
+    this.stockOverlay = {};
+    this.specDefaultsOverlay = {};
+    this.offerSpecsOverlay = {};
+    this.projectFlowOverlay = {};
+    this.projectAttachments = {};
+    this.purgeLegacyBusinessLocalStorage();
+
+    await queryClient.cancelQueries();
+    queryClient.clear();
+
+    await this.fetchInitialDataFromBackend();
+    this.notifyListeners();
+
+    return {
+      success: Boolean(payload?.success ?? true),
+      message: typeof payload?.message === 'string' ? payload.message : 'Database reset cleanly.',
+      preservedUsersCount: Number(payload?.preservedUsersCount ?? this.profiles.length),
+      storageObjectsDeleted: Number(payload?.storageObjectsDeleted ?? 0),
+      deletedCounts: (payload?.deletedCounts && typeof payload.deletedCounts === 'object' ? payload.deletedCounts : {}) as Record<string, number>,
+    };
   }
 
   private clearInMemoryAndLocalCaches() {

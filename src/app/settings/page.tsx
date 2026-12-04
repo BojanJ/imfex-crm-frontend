@@ -66,6 +66,8 @@ export default function SettingsPage() {
   const [retentionDaysInput, setRetentionDaysInput] = useState(365);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetError, setResetError] = useState('');
   const [isResetting, setIsResetting] = useState(false);
 
   // Voluntary Change Password state
@@ -122,13 +124,27 @@ export default function SettingsPage() {
   };
 
   const handleExecuteFullReset = async () => {
+    setResetError('');
     setIsResetting(true);
-    await imfexStore.resetDatabaseToFreshState();
-    setIsResetting(false);
-    setShowResetModal(false);
-    toast.warning('Базата е ресетирана!', 'Базата е поставена на чиста состојба.');
-    setSyncStatusMsg('Базата е ресетирана на 0 записи. Активен е само Супер Администраторот.');
-    setTimeout(() => setSyncStatusMsg(''), 5000);
+    try {
+      const result = await imfexStore.resetDatabaseToFreshState(resetPassword);
+      setShowResetModal(false);
+      setResetConfirmText('');
+      setResetPassword('');
+      const totalDeleted = Object.values(result.deletedCounts || {}).reduce((acc, n) => acc + (Number(n) || 0), 0);
+      const summaryText = t('settings.reset_success_summary')
+        .replace('{deleted}', String(totalDeleted))
+        .replace('{users}', String(result.preservedUsersCount));
+      toast.warning(t('settings.reset_success_title'), summaryText);
+      setSyncStatusMsg(summaryText);
+      setTimeout(() => setSyncStatusMsg(''), 8000);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('settings.reset_error_title');
+      setResetError(msg);
+      toast.error(t('settings.reset_error_title'), msg);
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   const profilesQuery = useProfilesQuery();
@@ -1031,6 +1047,8 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => {
                   setResetConfirmText('');
+                  setResetPassword('');
+                  setResetError('');
                   setShowResetModal(true);
                 }}
                 className="h-9 px-4 font-semibold rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
@@ -1051,6 +1069,8 @@ export default function SettingsPage() {
             if (!isResetting) {
               setShowResetModal(false);
               setResetConfirmText('');
+              setResetPassword('');
+              setResetError('');
             }
           }}
           role="dialog"
@@ -1073,7 +1093,14 @@ export default function SettingsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => !isResetting && setShowResetModal(false)}
+                onClick={() => {
+                  if (!isResetting) {
+                    setShowResetModal(false);
+                    setResetConfirmText('');
+                    setResetPassword('');
+                    setResetError('');
+                  }
+                }}
                 className="p-1 text-muted-foreground hover:text-foreground rounded-md hover:bg-muted cursor-pointer"
                 aria-label={t('service.close')}
               >
@@ -1084,6 +1111,12 @@ export default function SettingsPage() {
             <p className="text-muted-foreground leading-relaxed bg-muted/40 p-3 rounded-lg border border-border">
               {t('settings.reset_modal_warning')}
             </p>
+
+            {resetError && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 font-medium">
+                {resetError}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label className="block font-medium text-foreground">
@@ -1098,12 +1131,31 @@ export default function SettingsPage() {
               />
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block font-medium text-foreground">
+                {t('settings.reset_modal_password_label')}
+              </label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={resetPassword}
+                onChange={(e) => {
+                  setResetPassword(e.target.value);
+                  if (resetError) setResetError('');
+                }}
+                placeholder={t('settings.reset_modal_password_placeholder')}
+                className="w-full h-9 px-3 rounded-lg border border-border bg-background outline-none focus:ring-2 focus:ring-rose-500/30"
+              />
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => {
                   setShowResetModal(false);
                   setResetConfirmText('');
+                  setResetPassword('');
+                  setResetError('');
                 }}
                 disabled={isResetting}
                 className="h-9 px-4 font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground cursor-pointer"
@@ -1113,7 +1165,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={handleExecuteFullReset}
-                disabled={isResetting || resetConfirmText.trim() !== 'RESET'}
+                disabled={isResetting || resetConfirmText.trim() !== 'RESET' || !resetPassword.trim()}
                 className="h-9 inline-flex items-center gap-1.5 px-4 font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Trash2 className="w-3.5 h-3.5" />

@@ -172,4 +172,27 @@ describe('Typed apiClient & TanStack Query Client (IMP-02)', () => {
     expect(ret.deletedResetTokens).toBe(2);
     expect(ret.deletedAuditLogs).toBe(5);
   });
+
+  it('posts confirm and password when invoking system reset', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: 'System reset complete.',
+          preservedUsersCount: 4,
+          storageObjectsDeleted: 0,
+          deletedCounts: { customers: 3, offers: 2 },
+        }),
+        { status: 200 }
+      )
+    );
+    globalThis.fetch = fetchMock;
+
+    const res = await apiClient.admin.resetDatabase('MyAdminPass123');
+    expect(res.success).toBe(true);
+    expect(res.preservedUsersCount).toBe(4);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/admin\/reset-database$/);
+    expect(JSON.parse(init.body)).toEqual({ confirm: 'RESET_DATABASE', password: 'MyAdminPass123' });
+  });
 });

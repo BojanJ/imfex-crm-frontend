@@ -39,7 +39,8 @@ export const authFetch = async (input: string, init: RequestInit = {}): Promise<
     res.status === 401 &&
     typeof window !== 'undefined' &&
     !input.includes('/api/auth/login') &&
-    !input.includes('/api/auth/change-password')
+    !input.includes('/api/auth/change-password') &&
+    !input.includes('/api/admin/reset-database')
   ) {
     onUnauthorizedHandler?.();
     if (window.location.pathname !== '/login') {

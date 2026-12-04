@@ -295,10 +295,16 @@ export const apiClient = {
         method: 'POST',
         body: JSON.stringify({ confirm: 'CLEAN_DATABASE' }),
       }),
-    resetDatabase: () =>
-      requestJson<{ success: boolean; message: string }>('/api/admin/reset-database', {
+    resetDatabase: (password: string) =>
+      requestJson<{
+        success: boolean;
+        message: string;
+        preservedUsersCount: number;
+        storageObjectsDeleted: number;
+        deletedCounts: Record<string, number>;
+      }>('/api/admin/reset-database', {
         method: 'POST',
-        body: JSON.stringify({ confirm: 'RESET_DATABASE' }),
+        body: JSON.stringify({ confirm: 'RESET_DATABASE', password }),
       }),
     runRetentionCleanup: (options: { auditRetentionDays?: number; resetTokenRetentionDays?: number } = {}) =>
       requestJson<{
