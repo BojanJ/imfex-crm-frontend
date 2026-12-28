@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -51,7 +51,7 @@ import {
   CustomerSelect,
 } from '@/components/ui/entity-selectors';
 import { formatDate } from '@/lib/date-format';
-import { formatCurrency, formatMkd } from '@/lib/formatters';
+import { formatCurrency } from '@/lib/formatters';
 import { ConfirmModal } from '@/components/ui/confirm-modal';
 import { toast } from '@/components/ui/toastr';
 import { PageLoadingSkeleton } from '@/components/ui/loading-skeleton';
@@ -81,7 +81,7 @@ import {
   Trash2,
   Printer,
   Mail,
-  Euro,
+  Banknote,
   Sparkles,
   Percent,
   X,
@@ -194,8 +194,8 @@ function FinancePageContent() {
   const [inlineProdName, setInlineProdName] = useState('');
   const [inlineProdCategoryId, setInlineProdCategoryId] = useState('');
   const [inlineProdStockType, setInlineProdStockType] = useState<ProductStockType>('STOCK');
-  const [inlineProdSellPrice, setInlineProdSellPrice] = useState<number>(350);
-  const [inlineProdPurchasePrice, setInlineProdPurchasePrice] = useState<number>(200);
+  const [inlineProdSellPrice, setInlineProdSellPrice] = useState<number>(0);
+  const [inlineProdPurchasePrice, setInlineProdPurchasePrice] = useState<number>(0);
 
   // --- New Sales Invoice Form State ---
   const [sType, setSType] = useState<SalesInvoiceType>('FINAL');
@@ -206,6 +206,12 @@ function FinancePageContent() {
   const [sExternalAccNum, setSExternalAccNum] = useState('');
   const [sTaxRate, setSTaxRate] = useState<number>(18);
   const [sAdvancePercent, setSAdvancePercent] = useState<string>('70');
+  const [sAdvanceAmountOverride, setSAdvanceAmountOverride] = useState<string>('');
+
+  // Clear typed advance amount whenever the target quote/project, type, mode, or modal visibility changes
+  useEffect(() => {
+    setSAdvanceAmountOverride('');
+  }, [sSelectedProjectId, sSelectedOfferId, sType, sSourceMode, showSalesInvoiceModal]);
   const [sNotes, setSNotes] = useState('');
   const [sManualItems, setSManualItems] = useState<SalesInvoiceItem[]>([
     { id: `si-${Date.now()}`, title: '', quantity: 1, unitPrice: 0, totalPrice: 0 },
@@ -327,7 +333,7 @@ function FinancePageContent() {
           id: `mod-${Date.now()}`,
           productId: prodId,
           name: `${inlineProdName.trim()} Стандард`,
-          basePrice: Number(inlineProdSellPrice || 350),
+          basePrice: Number(inlineProdSellPrice || 0),
         },
       ],
       specificationKeys: [],
@@ -397,7 +403,7 @@ function FinancePageContent() {
     setConfirmState({
       isOpen: true,
       title: 'Потврда за Влезна Фактура / Трошок',
-      message: `Дали сте сигурни дека сакате да ја зачувате влезната фактура од „${newPurchase.supplierName}“ со вкупен износ од €${totalAmount.toFixed(2)}${
+      message: `Дали сте сигурни дека сакате да ја зачувате влезната фактура од „${newPurchase.supplierName}“ со вкупен износ од ${formatCurrency(totalAmount)}${
         extraNotes.length > 0 ? ` (${extraNotes.join(' и ')})` : ''
       }?`,
       variant: 'success',
@@ -454,7 +460,7 @@ function FinancePageContent() {
         const sellPrice =
           prod?.models?.[0]?.basePrice && Number(prod.models[0].basePrice) > 0
             ? Number(prod.models[0].basePrice)
-            : Math.round(Number(st.unitCost || 100) * 1.45 * 100) / 100;
+            : Math.round(Number(st.unitCost || 0) * 1.45 * 100) / 100;
         return {
           id: `si-from-p-${Date.now()}-${idx}`,
           productId: st.productId,
@@ -482,9 +488,29 @@ function FinancePageContent() {
         : selProj?.offerId
         ? imfexStore.getOfferById(selProj.offerId)
         : selProj?.offer;
-      const baseOfferTotal = Number(selOffer?.totalAmount || 1000);
+      const baseOfferTotal = Number(selOffer?.totalAmount || 0);
+      if (sType === 'ADVANCE' && baseOfferTotal <= 0) {
+        toast.error('Понудата нема валиден вкупен износ за авансна фактура.');
+        return;
+      }
+      const typedOverride = parseFloat(sAdvanceAmountOverride);
+      const hasOverride = sAdvanceAmountOverride !== '' && Number.isFinite(typedOverride);
       const advanceAmountOverride =
-        sType === 'ADVANCE' ? Math.round(((baseOfferTotal * pctNum) / 100) * 100) / 100 : undefined;
+        sType === 'ADVANCE'
+          ? hasOverride
+            ? Math.round(typedOverride * 100) / 100
+            : Math.round(((baseOfferTotal * pctNum) / 100) * 100) / 100
+          : undefined;
+      if (sType === 'ADVANCE' && advanceAmountOverride !== undefined) {
+        if (advanceAmountOverride <= 0) {
+          toast.error('Износот на авансната фактура мора да биде поголем од 0 МКД.');
+          return;
+        }
+        if (advanceAmountOverride > baseOfferTotal + 0.01) {
+          toast.error('Износот на авансот не може да биде поголем од вкупниот износ на понудата.');
+          return;
+        }
+      }
 
       const created = imfexStore.createSalesInvoiceFromOfferOrProject({
         invoiceType: sType,
@@ -495,16 +521,16 @@ function FinancePageContent() {
         externalAccountingNumber: sExternalAccNum.trim() || undefined,
         notes:
           sNotes.trim() ||
-          (sType === 'ADVANCE' ? `Авансна фактура (${pctNum}% од вкупната сума €${baseOfferTotal.toFixed(2)})` : undefined),
+          (sType === 'ADVANCE' ? `Авансна фактура (${pctNum}% од вкупната сума ${formatCurrency(baseOfferTotal)})` : undefined),
       });
       refreshAll();
       setShowSalesInvoiceModal(false);
       toast.success(
         `Креирана е ${created.invoiceNumber}!`,
         created.advanceDeductedAmount > 0
-          ? `Автоматски е одбиен платен аванс од €${created.advanceDeductedAmount.toFixed(2)}.`
+          ? `Автоматски е одбиен платен аванс од ${formatCurrency(created.advanceDeductedAmount)}.`
           : sType === 'ADVANCE'
-          ? `Аванс ${pctNum}% (€${created.totalAmount.toFixed(2)}) — подготвено за PDF печатење.`
+          ? `Аванс ${pctNum}% (${formatCurrency(created.totalAmount)}) — подготвено за PDF печатење.`
           : 'Документот е подготвен за PDF печатење.'
       );
       setPdfInvoice(created);
@@ -519,10 +545,33 @@ function FinancePageContent() {
     const cust = imfexStore.getCustomerById(sCustomerId);
     const validItems = sManualItems.filter((i) => i.title.trim() !== '');
     const rawSubtotal = validItems.reduce((s, i) => s + Number(i.totalPrice || 0), 0);
-    const factor = sType === 'ADVANCE' ? pctNum / 100 : 1;
-    const subtotal = Math.round(rawSubtotal * factor * 100) / 100;
-    const taxAmount = Math.round(((subtotal * sTaxRate) / 100) * 100) / 100;
-    const grossTotalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
+    const manualGrossTotal = Math.round(rawSubtotal * (1 + sTaxRate / 100) * 100) / 100;
+    let subtotal = rawSubtotal;
+    let taxAmount = Math.round(((subtotal * sTaxRate) / 100) * 100) / 100;
+    let grossTotalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
+
+    if (sType === 'ADVANCE') {
+      if (manualGrossTotal <= 0) {
+        toast.error('Додајте ставки со износ поголем од 0 МКД за авансна фактура.');
+        return;
+      }
+      const typedManualOverride = parseFloat(sAdvanceAmountOverride);
+      const hasManualOverride = sAdvanceAmountOverride !== '' && Number.isFinite(typedManualOverride);
+      const advGross = hasManualOverride
+        ? Math.round(typedManualOverride * 100) / 100
+        : Math.round(((manualGrossTotal * pctNum) / 100) * 100) / 100;
+      if (advGross <= 0) {
+        toast.error('Износот на авансната фактура мора да биде поголем од 0 МКД.');
+        return;
+      }
+      if (advGross > manualGrossTotal + 0.01) {
+        toast.error('Износот на авансот не може да биде поголем од вкупната вредност со ДДВ.');
+        return;
+      }
+      grossTotalAmount = advGross;
+      subtotal = Math.round((advGross / (1 + sTaxRate / 100)) * 100) / 100;
+      taxAmount = Math.round((advGross - subtotal) * 100) / 100;
+    }
 
     let linkedAdvanceInvoiceNumber: string | undefined;
     let advanceDeductedAmount = 0;
@@ -542,7 +591,7 @@ function FinancePageContent() {
         ? [
             {
               id: `si-adv-${Date.now()}`,
-              title: `Авансна уплата (${pctNum}% од вкупна вредност €${Math.round(rawSubtotal * (1 + sTaxRate / 100) * 100) / 100})`,
+              title: `Авансна уплата (${pctNum}% од вкупна вредност ${formatCurrency(Math.round(rawSubtotal * (1 + sTaxRate / 100) * 100) / 100)})`,
               quantity: 1,
               unitPrice: subtotal,
               totalPrice: subtotal,
@@ -693,7 +742,7 @@ function FinancePageContent() {
       title: payDirection === 'IN' ? 'Потврда за Прилив (Уплата)' : 'Потврда за Одлив (Исплата)',
       message: `Дали сте сигурни дека сакате да ја потврдите ${
         payDirection === 'IN' ? 'уплатата од' : 'исплатата кон'
-      } „${partnerLabel}“ во износ од €${Number(payAmount).toFixed(2)}?`,
+      } „${partnerLabel}“ во износ од ${formatCurrency(payAmount)}?`,
       variant: payDirection === 'IN' ? 'success' : 'warning',
       confirmLabel: 'Потврди Трансакција',
       onConfirm: () => {
@@ -800,7 +849,7 @@ function FinancePageContent() {
               }}
               className="h-9 px-3 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Euro className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Banknote className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{t('finance.btn_advance')}</span>
             </button>
 
@@ -1378,7 +1427,7 @@ function FinancePageContent() {
                 onClick={() => setShowAdvanceModal(true)}
                 className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center gap-1.5 cursor-pointer"
               >
-                <Euro className="w-4 h-4" /> {t('finance.btn_record_advance')}
+                <Banknote className="w-4 h-4" /> {t('finance.btn_record_advance')}
               </button>
               <button
                 type="button"
@@ -1587,13 +1636,13 @@ function FinancePageContent() {
                             customers.find((c) => c.id === sinv.customerId)?.name ||
                             t('offers.customer')}
                         </td>
-                        <td className="p-4 font-bold text-foreground">
-                          €{Number(sinv.grossTotalAmount || sinv.totalAmount || 0).toFixed(2)}
+                        <td className="p-4 font-bold text-foreground whitespace-nowrap">
+                          {formatCurrency(sinv.grossTotalAmount || sinv.totalAmount || 0)}
                         </td>
-                        <td className="p-4">
+                        <td className="p-4 whitespace-nowrap">
                           {sinv.advanceDeductedAmount > 0 ? (
                             <span className="text-amber-400 font-bold">
-                              -€{Number(sinv.advanceDeductedAmount).toFixed(2)} ({sinv.linkedAdvanceInvoiceNumber || t('finance.btn_advance')})
+                              -{formatCurrency(sinv.advanceDeductedAmount)} ({sinv.linkedAdvanceInvoiceNumber || t('finance.btn_advance')})
                             </span>
                           ) : (
                             <span className="text-muted-foreground">—</span>
@@ -1636,7 +1685,7 @@ function FinancePageContent() {
                               : sinv.status === 'CANCELLED'
                               ? t('finance.status_void_upper')
                               : sinv.status === 'PARTIAL_PAID'
-                              ? `${t('finance.status_partial_upper')} (€${Number(sinv.paidAmount).toFixed(2)})`
+                              ? `${t('finance.status_partial_upper')} (${formatCurrency(sinv.paidAmount)})`
                               : t('finance.status_issued_upper')}
                           </span>
                           {sinv.dueDate && sinv.status !== 'PAID' && sinv.status !== 'CANCELLED' && (() => {
@@ -2042,7 +2091,7 @@ function FinancePageContent() {
                 onClick={() => setShowAdvanceModal(true)}
                 className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center gap-1.5 cursor-pointer"
               >
-                <Euro className="w-4 h-4" /> {t('finance.btn_record_advance')}
+                <Banknote className="w-4 h-4" /> {t('finance.btn_record_advance')}
               </button>
               <button
                 type="button"
@@ -2104,7 +2153,7 @@ function FinancePageContent() {
                           pay.direction === 'IN' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        {pay.direction === 'IN' ? '+' : '-'}€{Number(pay.amount || 0).toFixed(2)}
+                        {pay.direction === 'IN' ? '+' : '-'}{formatCurrency(pay.amount || 0)}
                       </span>
                       {allowDelete && (
                         <button
@@ -2113,7 +2162,7 @@ function FinancePageContent() {
                             setConfirmState({
                               isOpen: true,
                               title: 'Избриши Трансакција / Уплата',
-                              message: `Дали сте сигурни дека сакате да ја избришете трансакцијата „${pay.paymentNumber}“ (${pay.partnerName || '—'}, €${Number(pay.amount || 0).toFixed(2)})?`,
+                              message: `Дали сте сигурни дека сакате да ја избришете трансакцијата „${pay.paymentNumber}“ (${pay.partnerName || '—'}, ${formatCurrency(pay.amount || 0)})?`,
                               variant: 'danger',
                               confirmLabel: t('finance.btn_delete'),
                               onConfirm: () => {
@@ -2189,7 +2238,7 @@ function FinancePageContent() {
                             pay.direction === 'IN' ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {pay.direction === 'IN' ? '+' : '-'}€{Number(pay.amount || 0).toFixed(2)}
+                          {pay.direction === 'IN' ? '+' : '-'}{formatCurrency(pay.amount || 0)}
                         </td>
                         <td className="p-4 text-center">
                           {allowDelete ? (
@@ -2198,7 +2247,7 @@ function FinancePageContent() {
                                 setConfirmState({
                                   isOpen: true,
                                   title: 'Избриши Трансакција / Уплата',
-                                  message: `Дали сте сигурни дека сакате да ја избришете трансакцијата „${pay.paymentNumber}“ (${pay.partnerName || '—'}, €${Number(pay.amount || 0).toFixed(2)})?`,
+                                  message: `Дали сте сигурни дека сакате да ја избришете трансакцијата „${pay.paymentNumber}“ (${pay.partnerName || '—'}, ${formatCurrency(pay.amount || 0)})?`,
                                   variant: 'danger',
                                   confirmLabel: 'Избриши',
                                   onConfirm: () => {
@@ -2305,7 +2354,7 @@ function FinancePageContent() {
                   </p>
                   <div className="pt-2 border-t border-border flex items-center justify-between">
                     <span className="text-muted-foreground">{t('finance.total_purchases_label')}</span>
-                    <strong className="text-foreground">€{totalBought.toFixed(2)} ({partnerPurchases.length} {t('finance.invoices_short')})</strong>
+                    <strong className="text-foreground">{formatCurrency(totalBought)} ({partnerPurchases.length} {t('finance.invoices_short')})</strong>
                   </div>
                   {allowFinanceWrite && (
                     <button
@@ -2337,8 +2386,6 @@ function FinancePageContent() {
           fromDate: vatFromDate || undefined,
           toDate: vatToDate || undefined,
         });
-        const cs = imfexStore.getCompanySettings();
-        const fx = Number(cs.eurToMkdRate || 61.5);
         return (
           <div className="space-y-5">
             {/* Period Filter + Accounting CSV Exports */}
@@ -2386,7 +2433,7 @@ function FinancePageContent() {
                   onClick={() =>
                     downloadCsv(
                       `imfex-sales-invoices-${new Date().toISOString().slice(0, 10)}.csv`,
-                      ['Invoice #', 'Type', 'Status', 'Customer', 'Issue Date', 'Due Date', 'Net (€)', 'VAT (€)', 'Total (€)', 'Paid (€)', 'Total (MKD)'],
+                      ['Invoice #', 'Type', 'Status', 'Customer', 'Issue Date', 'Due Date', 'Net (MKD)', 'VAT (MKD)', 'Total (MKD)', 'Paid (MKD)'],
                       salesInvoices.map((s) => [
                         s.invoiceNumber,
                         s.invoiceType,
@@ -2398,7 +2445,6 @@ function FinancePageContent() {
                         Number(s.taxAmount || 0).toFixed(2),
                         Number(s.totalAmount || 0).toFixed(2),
                         Number(s.paidAmount || 0).toFixed(2),
-                        (Number(s.totalAmount || 0) * Number(s.exchangeRate || fx)).toFixed(2),
                       ])
                     )
                   }
@@ -2413,7 +2459,7 @@ function FinancePageContent() {
                   onClick={() =>
                     downloadCsv(
                       `imfex-purchases-${new Date().toISOString().slice(0, 10)}.csv`,
-                      ['Internal #', 'Supplier Inv #', 'Supplier', 'Status', 'Issue Date', 'Due Date', 'ETA', 'Net (€)', 'VAT (€)', 'Total (€)', 'Paid (€)'],
+                      ['Internal #', 'Supplier Inv #', 'Supplier', 'Status', 'Issue Date', 'Due Date', 'ETA', 'Net (MKD)', 'VAT (MKD)', 'Total (MKD)', 'Paid (MKD)'],
                       purchases.map((p) => [
                         p.internalNumber,
                         p.supplierInvoiceNumber || '',
@@ -2440,7 +2486,7 @@ function FinancePageContent() {
                   onClick={() =>
                     downloadCsv(
                       `imfex-payments-${new Date().toISOString().slice(0, 10)}.csv`,
-                      ['Payment #', 'Direction', 'Date', 'Method', 'Partner', 'Amount (€)', 'Advance', 'Notes'],
+                      ['Payment #', 'Direction', 'Date', 'Method', 'Partner', 'Amount (MKD)', 'Advance', 'Notes'],
                       payments.map((p) => [
                         p.paymentNumber,
                         p.direction,
@@ -2467,7 +2513,7 @@ function FinancePageContent() {
                 <span className="text-xs font-medium text-muted-foreground block">{t('finance.vat_output')}</span>
                 <strong className="text-xl font-bold text-foreground block">{formatCurrency(av.vatSummary.outputVat)}</strong>
                 <span className="text-[11px] text-muted-foreground block">
-                  {t('finance.vat_base')}: {formatCurrency(av.vatSummary.salesNet)} · {formatMkd(av.vatSummary.outputVat * fx)}
+                  {t('finance.vat_base')}: {formatCurrency(av.vatSummary.salesNet)}
                 </span>
               </div>
               <div className="surface-card rounded-xl p-4 space-y-1">
@@ -2476,7 +2522,7 @@ function FinancePageContent() {
                   {formatCurrency(av.vatSummary.inputVat)}
                 </strong>
                 <span className="text-[11px] text-muted-foreground block">
-                  {t('finance.vat_base')}: {formatCurrency(av.vatSummary.purchasesNet)} · {formatMkd(av.vatSummary.inputVat * fx)}
+                  {t('finance.vat_base')}: {formatCurrency(av.vatSummary.purchasesNet)}
                 </span>
               </div>
               <div
@@ -2490,9 +2536,6 @@ function FinancePageContent() {
                 <strong className="text-xl font-bold text-foreground block">
                   {formatCurrency(av.vatSummary.netVatPayable)}
                 </strong>
-                <span className="text-[11px] text-muted-foreground block">
-                  1 € = {fx.toFixed(2)} МКД · {formatMkd(av.vatSummary.netVatPayable * fx)}
-                </span>
               </div>
             </div>
 
@@ -2816,7 +2859,7 @@ function FinancePageContent() {
 
                       <div className="md:col-span-2">
                         <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                          Набавна Ед. Цена (€)
+                          Набавна Ед. Цена (МКД)
                         </label>
                         <input
                           type="number"
@@ -2850,7 +2893,7 @@ function FinancePageContent() {
                             className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-border bg-card font-bold"
                           />
                           <div>
-                            <label className="block text-[9px] text-muted-foreground">Набавна (€)</label>
+                            <label className="block text-[9px] text-muted-foreground">Набавна (МКД)</label>
                             <input
                               type="number"
                               value={inlineProdPurchasePrice}
@@ -2859,7 +2902,7 @@ function FinancePageContent() {
                             />
                           </div>
                           <div>
-                            <label className="block text-[9px] text-muted-foreground">Продажна (€)</label>
+                            <label className="block text-[9px] text-muted-foreground">Продажна (МКД)</label>
                             <input
                               type="number"
                               value={inlineProdSellPrice}
@@ -3036,7 +3079,11 @@ function FinancePageContent() {
                         ? Number(selOff?.totalAmount || 0)
                         : sManualItems.reduce((acc, i) => acc + Number(i.totalPrice || 0), 0) * (1 + sTaxRate / 100);
                     const pctVal = parseFloat(sAdvancePercent) || 0;
-                    const calcAdv = Math.round(((fullBase * pctVal) / 100) * 100) / 100;
+                    const parsedOverride = parseFloat(sAdvanceAmountOverride);
+                    const calcAdv =
+                      sAdvanceAmountOverride !== '' && Number.isFinite(parsedOverride) && parsedOverride >= 0
+                        ? Math.round(parsedOverride * 100) / 100
+                        : Math.round(((fullBase * pctVal) / 100) * 100) / 100;
                     return (
                       <>
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3046,7 +3093,7 @@ function FinancePageContent() {
                               <span>Процент и Износ на Авансна Фактура од целосната сума (%) *</span>
                             </label>
                             <p className="text-[11px] text-muted-foreground">
-                              Внесете рачно процент со тастатура, износ во € или изберете од брзите копчиња:
+                              Внесете рачно процент со тастатура, износ во МКД или изберете од брзите копчиња:
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -3058,7 +3105,10 @@ function FinancePageContent() {
                                 max="100"
                                 required
                                 value={sAdvancePercent}
-                                onChange={(e) => setSAdvancePercent(e.target.value)}
+                                onChange={(e) => {
+                                  setSAdvancePercent(e.target.value);
+                                  setSAdvanceAmountOverride('');
+                                }}
                                 placeholder="пр. 70"
                                 className="w-full pr-7 pl-3 py-2 rounded-lg border border-amber-500/50 bg-background font-black text-amber-500 outline-none focus:ring-2 focus:ring-amber-500"
                               />
@@ -3070,18 +3120,20 @@ function FinancePageContent() {
                                   type="number"
                                   step="0.01"
                                   min="0.01"
-                                  value={calcAdv}
+                                  value={sAdvanceAmountOverride !== '' ? sAdvanceAmountOverride : calcAdv}
                                   onChange={(e) => {
-                                    const newAmt = parseFloat(e.target.value) || 0;
+                                    const raw = e.target.value;
+                                    setSAdvanceAmountOverride(raw);
+                                    const newAmt = parseFloat(raw) || 0;
                                     if (fullBase > 0) {
                                       const newPct = Math.round(((newAmt / fullBase) * 100) * 100) / 100;
                                       setSAdvancePercent(String(newPct));
                                     }
                                   }}
-                                  placeholder="Износ (€)"
-                                  className="w-full pr-7 pl-3 py-2 rounded-lg border border-emerald-500/50 bg-background font-black text-emerald-500 outline-none focus:ring-2 focus:ring-emerald-500"
+                                  placeholder="Износ (МКД)"
+                                  className="w-full pr-11 pl-3 py-2 rounded-lg border border-emerald-500/50 bg-background font-black text-emerald-500 outline-none focus:ring-2 focus:ring-emerald-500"
                                 />
-                                <span className="absolute right-2.5 top-2 font-black text-muted-foreground">€</span>
+                                <span className="absolute right-2.5 top-2.5 text-[10px] font-black text-muted-foreground">МКД</span>
                               </div>
                             )}
                             <div className="flex gap-1">
@@ -3089,7 +3141,10 @@ function FinancePageContent() {
                                 <button
                                   key={pct}
                                   type="button"
-                                  onClick={() => setSAdvancePercent(String(pct))}
+                                  onClick={() => {
+                                    setSAdvancePercent(String(pct));
+                                    setSAdvanceAmountOverride('');
+                                  }}
                                   className={`px-2.5 py-1.5 rounded-lg font-extrabold text-[11px] cursor-pointer transition-colors ${
                                     Number(sAdvancePercent) === pct
                                       ? 'bg-amber-500 text-slate-950'
@@ -3104,9 +3159,9 @@ function FinancePageContent() {
                         </div>
                         {fullBase > 0 && (
                           <div className="text-[11px] font-bold text-foreground pt-1 border-t border-amber-500/20 flex items-center justify-between">
-                            <span>Целосна сума со ДДВ: €{fullBase.toFixed(2)}</span>
+                            <span>Целосна сума со ДДВ: {formatCurrency(fullBase)}</span>
                             <span className="text-amber-500 font-black">
-                              Износ на Авансна Фактура ({pctVal}%): €{calcAdv.toFixed(2)}
+                              Износ на Авансна Фактура ({pctVal}%): {formatCurrency(calcAdv)}
                             </span>
                           </div>
                         )}
@@ -3225,7 +3280,7 @@ function FinancePageContent() {
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="block text-[10px] text-muted-foreground">Ед. цена (€)</label>
+                        <label className="block text-[10px] text-muted-foreground">Ед. цена (МКД)</label>
                         <input
                           type="number"
                           step="0.01"

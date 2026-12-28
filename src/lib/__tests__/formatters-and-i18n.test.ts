@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCurrency, formatMkd, formatTime24, TIME_SLOTS_24H } from '../formatters';
+import { formatAmountBare, formatCurrency, formatMkd, formatTime24, TIME_SLOTS_24H } from '../formatters';
 import {
   formatDate,
   formatDateTime,
@@ -27,15 +27,15 @@ function flattenKeys(obj: Record<string, unknown>, prefix = ''): string[] {
 }
 
 describe('Currency, Date & 24h Time Formatters (I18N-06)', () => {
-  it('formats EUR amounts uniformly with thousand separators', () => {
-    expect(formatCurrency(6619.8)).toBe('€6,619.80');
-    expect(formatCurrency(0)).toBe('€0.00');
-    expect(formatCurrency(-125.5)).toBe('-€125.50');
-    expect(formatCurrency(50, true)).toBe('+€50.00');
-  });
-
-  it('formats MKD amounts consistently', () => {
-    expect(formatMkd(6150)).toContain('МКД');
+  it('formats MKD amounts uniformly in mk-MK locale with signs and 7-digit support', () => {
+    const mkd = new Intl.NumberFormat('mk-MK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    expect(formatCurrency(6619.8)).toBe(`${mkd.format(6619.8)} МКД`);
+    expect(formatCurrency(0)).toBe(`${mkd.format(0)} МКД`);
+    expect(formatCurrency(-125.5)).toBe(`-${mkd.format(125.5)} МКД`);
+    expect(formatCurrency(50, true)).toBe(`+${mkd.format(50)} МКД`);
+    expect(formatCurrency(1236061.8)).toBe(`${mkd.format(1236061.8)} МКД`);
+    expect(formatAmountBare(123606.18)).toBe(mkd.format(123606.18));
+    expect(formatMkd(6180)).toBe(formatCurrency(6180));
   });
 
   it('formats dates as DD/MM/YYYY without timezone day-shift', () => {

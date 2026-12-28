@@ -176,16 +176,16 @@ export default function SettingsPage() {
     String(initialCompany.oversizeAreaThreshold ?? 8)
   );
   const [companyOversizeRate, setCompanyOversizeRate] = useState(
-    String(initialCompany.oversizeRatePerSqm ?? 45)
+    String(initialCompany.oversizeRatePerSqm ?? 2781)
   );
   const [companyHourlyRate, setCompanyHourlyRate] = useState(
-    String(initialCompany.defaultHourlyLaborRate ?? 25)
+    String(initialCompany.defaultHourlyLaborRate ?? 1545)
   );
   const [companyMinMargin, setCompanyMinMargin] = useState(
     String(initialCompany.minMarginPercent ?? 15)
   );
   const [companyEurToMkd, setCompanyEurToMkd] = useState(
-    String(initialCompany.eurToMkdRate ?? 61.5)
+    String(initialCompany.eurToMkdRate ?? 61.8)
   );
   const [savedSuccess, setSavedSuccess] = useState(false);
   const companyHydratedRef = React.useRef(false);
@@ -206,10 +206,10 @@ export default function SettingsPage() {
       setCompanyBankAccount(cs.bankAccount || '');
       setCompanyDefaultAdvance(String(cs.defaultAdvancePercent ?? 50));
       setCompanyOversizeThreshold(String(cs.oversizeAreaThreshold ?? 8));
-      setCompanyOversizeRate(String(cs.oversizeRatePerSqm ?? 45));
-      setCompanyHourlyRate(String(cs.defaultHourlyLaborRate ?? 25));
+      setCompanyOversizeRate(String(cs.oversizeRatePerSqm ?? 2781));
+      setCompanyHourlyRate(String(cs.defaultHourlyLaborRate ?? 1545));
       setCompanyMinMargin(String(cs.minMarginPercent ?? 15));
-      setCompanyEurToMkd(String(cs.eurToMkdRate ?? 61.5));
+      setCompanyEurToMkd(String(cs.eurToMkdRate ?? 61.8));
     }
   }, [companySettingsQuery.data, storeVersion]);
 
@@ -321,10 +321,10 @@ export default function SettingsPage() {
         bankAccount: companyBankAccount.trim() || undefined,
         defaultAdvancePercent: parsedAdvance,
         oversizeAreaThreshold: Math.max(0, Number(companyOversizeThreshold) || 8),
-        oversizeRatePerSqm: Math.max(0, Number(companyOversizeRate) || 45),
-        defaultHourlyLaborRate: Math.max(0, Number(companyHourlyRate) || 25),
+        oversizeRatePerSqm: Math.max(0, Number(companyOversizeRate) || 2781),
+        defaultHourlyLaborRate: Math.max(0, Number(companyHourlyRate) || 1545),
         minMarginPercent: Math.min(100, Math.max(0, Number(companyMinMargin) || 15)),
-        eurToMkdRate: Math.max(1, Number(companyEurToMkd) || 61.5),
+        eurToMkdRate: Math.max(1, Number(companyEurToMkd) || 61.8),
       });
       if (saved) {
         setCompanyDefaultAdvance(String(saved.defaultAdvancePercent ?? parsedAdvance));
@@ -618,17 +618,6 @@ export default function SettingsPage() {
                       className={`${inputClass} tabular-nums font-medium`}
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="block font-medium text-muted-foreground">{t('settings.eur_to_mkd_rate')}</label>
-                    <input
-                      type="number"
-                      min={1}
-                      step="0.01"
-                      value={companyEurToMkd}
-                      onChange={(e) => setCompanyEurToMkd(e.target.value)}
-                      className={`${inputClass} tabular-nums font-medium`}
-                    />
-                  </div>
                 </div>
               </div>
 
@@ -654,7 +643,7 @@ export default function SettingsPage() {
                     <input
                       type="number"
                       min={0}
-                      step="0.5"
+                      step="0.01"
                       value={companyOversizeRate}
                       onChange={(e) => setCompanyOversizeRate(e.target.value)}
                       className={`${inputClass} tabular-nums`}
@@ -665,7 +654,7 @@ export default function SettingsPage() {
                     <input
                       type="number"
                       min={0}
-                      step="1"
+                      step="0.01"
                       value={companyHourlyRate}
                       onChange={(e) => setCompanyHourlyRate(e.target.value)}
                       className={`${inputClass} tabular-nums`}

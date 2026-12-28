@@ -2,29 +2,32 @@
  * Shared currency and 24-hour time formatting helpers (I18N-06).
  */
 
-const eurFormatter = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 const mkdFormatter = new Intl.NumberFormat('mk-MK', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
+/**
+ * Formats a number in Macedonian locale with 2 decimals and NO currency suffix
+ * (used inside narrow PDF table cells where `(МКД)` is in the column header).
+ */
+export function formatAmountBare(amount: unknown): string {
+  const num = Number(amount);
+  const safe = Number.isFinite(num) ? num : 0;
+  return mkdFormatter.format(safe);
+}
+
 export function formatCurrency(amount: unknown, showSign = false): string {
   const num = Number(amount);
   const safe = Number.isFinite(num) ? num : 0;
-  const absFormatted = eurFormatter.format(Math.abs(safe));
-  if (safe < 0) return `-€${absFormatted}`;
-  if (showSign && safe > 0) return `+€${absFormatted}`;
-  return `€${absFormatted}`;
+  const absFormatted = mkdFormatter.format(Math.abs(safe));
+  if (safe < 0) return `-${absFormatted} МКД`;
+  if (showSign && safe > 0) return `+${absFormatted} МКД`;
+  return `${absFormatted} МКД`;
 }
 
 export function formatMkd(amount: unknown): string {
-  const num = Number(amount);
-  const safe = Number.isFinite(num) ? num : 0;
-  return `${mkdFormatter.format(safe)} МКД`;
+  return formatCurrency(amount, false);
 }
 
 /**

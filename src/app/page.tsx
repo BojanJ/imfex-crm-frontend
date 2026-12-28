@@ -19,7 +19,7 @@ import {
   Users,
   CheckCircle2,
   Plus,
-  Euro,
+  Banknote,
   FileText,
   Briefcase,
   Wrench,
@@ -166,7 +166,7 @@ export default function DashboardPage() {
                 href="/finance"
                 className="h-9 px-3 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground inline-flex items-center gap-1.5 transition-colors"
               >
-                <Euro className="w-3.5 h-3.5 text-muted-foreground" />
+                <Banknote className="w-3.5 h-3.5 text-muted-foreground" />
                 <span>{t('nav.finance') || 'Финансии'}</span>
               </Link>
             )}
@@ -190,7 +190,7 @@ export default function DashboardPage() {
             label={t('dashboard.signed_revenue')}
             value={formatCurrency(signedRevenue)}
             tone="success"
-            icon={<Euro className="w-4 h-4" />}
+            icon={<Banknote className="w-4 h-4" />}
             helper={
               <>
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />

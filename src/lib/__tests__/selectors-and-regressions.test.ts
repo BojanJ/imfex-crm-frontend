@@ -199,7 +199,7 @@ describe('Pure Selectors & R2 Regression Guards (IMP-08, IMP-12)', () => {
     expect(actual.stockPurchaseCost).toBe(3200);
     expect(actual.directExpensesCost).toBe(200);
     expect(actual.totalCost).toBe(3400);
-    // BIZ-01: 5000 net revenue - 3400 net cost = 1600 (32%) — never inflated by €900 VAT
+    // BIZ-01: 5000 net revenue - 3400 net cost = 1600 (32%) — never inflated by 900 MKD VAT
     expect(actual.netProfit).toBe(1600);
     expect(actual.marginPercent).toBe(32);
   });

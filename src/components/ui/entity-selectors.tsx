@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { Project, Product, Offer, Customer, ProjectStatus, OfferStatus } from '@/types';
 import { imfexStore, useImfexStore } from '@/lib/store';
 import { formatDate } from '@/lib/date-format';
+import { formatCurrency } from '@/lib/formatters';
 import { SearchableSelect, SearchableSelectOption } from '@/components/ui/searchable-select';
 
 // ============================================================================
@@ -190,7 +191,7 @@ export const ProductSelect: React.FC<ProductSelectProps> = ({
 
       const sublabelParts = [
         catName ? `Категорија: ${catName}` : '',
-        price ? `Цена: €${Number(price).toFixed(2)}` : '',
+        price ? `Цена: ${formatCurrency(price)}` : '',
         !isCustom && reserved > 0 ? `(Слободно: ${freeStock}, Резерв: ${reserved})` : '',
       ].filter(Boolean);
 
@@ -292,7 +293,7 @@ export const OfferSelect: React.FC<OfferSelectProps> = ({
       const isOfferActive = o.status !== 'REJECTED' && o.status !== 'EXPIRED';
 
       const sublabelParts = [
-        `Износ: €${Number(o.totalAmount || 0).toFixed(2)}`,
+        `Износ: ${formatCurrency(o.totalAmount || 0)}`,
         o.validUntil ? `Важи до: ${formatDate(o.validUntil)}` : '',
         `Ставки: ${(o.items || []).length}`,
       ].filter(Boolean);

@@ -32,6 +32,7 @@ import {
   CompanySettings,
 } from '@/types';
 import { formatDate } from './date-format';
+import { formatCurrency } from './formatters';
 import { toast } from '@/components/ui/toastr';
 import { formatTime24 } from '@/lib/formatters';
 import { getApiUrl, getAuthToken, authFetch, registerUnauthorizedHandler } from './api';
@@ -2459,7 +2460,7 @@ class ImfexStore {
             this.syncProductStockToBackend(prod);
             this.addInventoryMovement(
               'ПРИЕМ',
-              `Примено по влезна фактура ${inv.supplierInvoiceNumber || inv.internalNumber} од ${inv.supplierName}: +${item.quantity} ${prod.name} (Набавна: €${Number(item.unitCost).toFixed(2)})`,
+              `Примено по влезна фактура ${inv.supplierInvoiceNumber || inv.internalNumber} од ${inv.supplierName}: +${item.quantity} ${prod.name} (Набавна: ${formatCurrency(item.unitCost)})`,
               {
                 productId: prod.id,
                 projectId: targetProjectId,
@@ -2610,7 +2611,10 @@ class ImfexStore {
     let grossTotalAmount = 0;
 
     if (params.invoiceType === 'ADVANCE') {
-      const advGross = params.advanceAmountOverride ?? Math.round((offer?.totalAmount || 1000) * 0.7 * 100) / 100;
+      const advGross = params.advanceAmountOverride ?? Math.round(Number(offer?.totalAmount || 0) * 0.7 * 100) / 100;
+      if (advGross <= 0) {
+        throw new Error('Advance invoice amount must be greater than 0.');
+      }
       const net = Math.round((advGross / (1 + taxRate / 100)) * 100) / 100;
       const vat = Math.round((advGross - net) * 100) / 100;
       subtotal = net;
@@ -2930,7 +2934,7 @@ class ImfexStore {
       if (sinv) {
         const nextPaid = Math.max(0, Math.round((Number(sinv.paidAmount || 0) - Number(existing.amount || 0)) * 100) / 100);
         sinv.paidAmount = nextPaid;
-        sinv.status = nextPaid >= Number(sinv.totalAmount || 0) ? 'PAID' : nextPaid > 0 ? 'PARTIAL_PAID' : 'ISSUED';
+        sinv.status = Number(sinv.totalAmount || 0) > 0 && nextPaid >= Number(sinv.totalAmount || 0) - 0.01 ? 'PAID' : nextPaid > 0 ? 'PARTIAL_PAID' : 'ISSUED';
         this.saveSalesInvoice(sinv);
       }
     }
@@ -2940,7 +2944,7 @@ class ImfexStore {
       if (pinv) {
         const nextPaid = Math.max(0, Math.round((Number(pinv.paidAmount || 0) - Number(existing.amount || 0)) * 100) / 100);
         pinv.paidAmount = nextPaid;
-        pinv.status = nextPaid >= Number(pinv.totalAmount || 0) ? 'PAID' : nextPaid > 0 ? 'PARTIAL_PAID' : 'INVOICED';
+        pinv.status = Number(pinv.totalAmount || 0) > 0 && nextPaid >= Number(pinv.totalAmount || 0) - 0.01 ? 'PAID' : nextPaid > 0 ? 'PARTIAL_PAID' : 'INVOICED';
         this.savePurchaseInvoice(pinv);
       }
     }
@@ -3020,7 +3024,7 @@ class ImfexStore {
 
     this.addInventoryMovement(
       'УПЛАТА',
-      `Евидентиран аванс €${Number(params.amount).toFixed(2)} за ${project?.projectNumber || offer?.offerNumber || ''}`,
+      `Евидентиран аванс ${formatCurrency(params.amount)} за ${project?.projectNumber || offer?.offerNumber || ''}`,
       { projectId: project?.id, offerId: offer?.id }
     );
 
@@ -3045,7 +3049,7 @@ class ImfexStore {
           const needed = Number(it.quantity || 1);
 
           if (isCustom || available < needed) {
-            const estCost = prod?.purchasePrice || Math.round(Number(it.unitPrice || 500) * 0.62 * 100) / 100;
+            const estCost = prod?.purchasePrice || Math.round(Number(it.unitPrice || 0) * 0.62 * 100) / 100;
             draftItems.push({
               id: `pitem-${Date.now()}-${idx}`,
               itemType: 'STOCK',
@@ -3067,7 +3071,7 @@ class ImfexStore {
               if (accProd) {
                 const freeAcc = (accProd.stockQuantity ?? 0);
                 if (freeAcc <= 0) {
-                  const estAccCost = accProd.purchasePrice || Math.round(Number(accProd.models?.[0]?.basePrice || 120) * 0.6 * 100) / 100;
+                  const estAccCost = accProd.purchasePrice || Math.round(Number(accProd.models?.[0]?.basePrice || 0) * 0.6 * 100) / 100;
                   draftItems.push({
                     id: `pitem-acc-${Date.now()}-${accProd.id}`,
                     itemType: 'STOCK',
@@ -3090,7 +3094,7 @@ class ImfexStore {
           // Fallback: add main item from offer
           const firstIt = offer?.items?.[0];
           const prod = firstIt?.productId ? this.getProductById(firstIt.productId) : undefined;
-          const estCost = prod?.purchasePrice || Math.round(Number(firstIt?.unitPrice || 600) * 0.62 * 100) / 100;
+          const estCost = prod?.purchasePrice || Math.round(Number(firstIt?.unitPrice || 0) * 0.62 * 100) / 100;
           draftItems.push({
             id: `pitem-${Date.now()}-0`,
             itemType: 'STOCK',
@@ -3151,7 +3155,7 @@ class ImfexStore {
         advancePaidAt: new Date().toISOString(),
         supplierOrdered,
         supplierOrderedAt: supplierOrdered ? (project.supplierOrderedAt || new Date().toISOString()) : undefined,
-        procurementNotes: `${project.procurementNotes || ''}\n[АВАНС] Уплатен аванс €${Number(params.amount).toFixed(2)} (${params.date})${draftPurchase ? ` → Нацрт-набавка ${draftPurchase.internalNumber}` : ''}`.trim(),
+        procurementNotes: `${project.procurementNotes || ''}\n[АВАНС] Уплатен аванс ${formatCurrency(params.amount)} (${params.date})${draftPurchase ? ` → Нацрт-набавка ${draftPurchase.internalNumber}` : ''}`.trim(),
       });
     }
 

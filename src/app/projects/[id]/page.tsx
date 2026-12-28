@@ -57,7 +57,6 @@ import {
   Loader2,
   MessageSquare,
   Send,
-  Euro,
   FileText,
   TrendingUp,
   Paperclip,

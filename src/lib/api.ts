@@ -28,13 +28,27 @@ export const registerUnauthorizedHandler = (handler: UnauthorizedHandler) => {
   onUnauthorizedHandler = handler;
 };
 
+let currencyUpgradePromptShown = false;
+
 export const authFetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
   const headers = new Headers(init.headers);
+  if (!headers.has('X-App-Currency')) {
+    headers.set('X-App-Currency', 'MKD');
+  }
   const token = getAuthToken();
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
   const res = await fetch(input, { ...init, headers });
+  if (res.status === 426 && typeof window !== 'undefined' && !currencyUpgradePromptShown) {
+    currencyUpgradePromptShown = true;
+    const shouldReload = window.confirm(
+      'Апликацијата е ажурирана во МКД валута. Кликнете OK за да ја освежите страницата пред зачувување промени.'
+    );
+    if (shouldReload) {
+      window.location.reload();
+    }
+  }
   if (
     res.status === 401 &&
     typeof window !== 'undefined' &&

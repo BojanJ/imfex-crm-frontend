@@ -6,6 +6,7 @@ import { Product, ProductModel, SpecificationKey, SpecificationOption, SpecInput
 import { imfexStore, useImfexStore } from '@/lib/store';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { ConfirmModal } from '@/components/ui/confirm-modal';
+import { formatCurrency } from '@/lib/formatters';
 import { Plus, Trash2, ShieldAlert, Layers, Settings2, Loader2, Edit2, Save, CheckCircle2, XCircle, Star } from 'lucide-react';
 
 interface ProductEditorProps {
@@ -451,7 +452,7 @@ export const ProductEditor: React.FC<ProductEditorProps> = ({
               )}
               <div>
                 <label className="block font-bold mb-1 text-muted-foreground">
-                  {t('products.purchase_cost_ex_vat')} (€)
+                  {t('products.purchase_cost_ex_vat')} (МКД)
                 </label>
                 <input
                   type="number"
@@ -566,7 +567,7 @@ export const ProductEditor: React.FC<ProductEditorProps> = ({
                 </span>
                 {canViewCost && (
                   <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-400">
-                    {t('products.purchase_cost_short')}: €{Number(product.purchasePrice || 0).toFixed(2)}
+                    {t('products.purchase_cost_short')}: {formatCurrency(product.purchasePrice || 0)}
                   </span>
                 )}
                 <h2 className="font-extrabold text-xl">{product.name}</h2>
@@ -651,9 +652,9 @@ export const ProductEditor: React.FC<ProductEditorProps> = ({
                   placeholder={t('products.base_price')}
                   value={newModelPrice || ''}
                   onChange={(e) => setNewModelPrice(parseFloat(e.target.value) || 0)}
-                  className="w-full pl-6 pr-3 py-2 text-xs rounded-xl border border-border bg-background outline-none focus:ring-2 focus:ring-primary font-medium"
+                  className="w-full pl-3 pr-12 py-2 text-xs rounded-xl border border-border bg-background outline-none focus:ring-2 focus:ring-primary font-medium"
                 />
-                <span className="absolute left-2.5 top-2.5 text-xs font-bold text-muted-foreground">€</span>
+                <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-muted-foreground">МКД</span>
               </div>
               <button
                 type="submit"
@@ -686,7 +687,7 @@ export const ProductEditor: React.FC<ProductEditorProps> = ({
                   {models.map((model) => (
                     <tr key={model.id} className="hover:bg-muted/20">
                       <td className="p-3 font-semibold text-foreground">{model.name}</td>
-                      <td className="p-3 text-right font-bold text-primary">€{Number(model.basePrice || 0).toFixed(2)}</td>
+                      <td className="p-3 text-right font-bold text-primary whitespace-nowrap">{formatCurrency(model.basePrice || 0)}</td>
                       {isSuperAdmin && (
                         <td className="p-3 text-center">
                           <button
@@ -859,9 +860,9 @@ export const ProductEditor: React.FC<ProductEditorProps> = ({
                           placeholder={t('products.price_modifier')}
                           value={newOptionPrice || ''}
                           onChange={(e) => setNewOptionPrice(parseFloat(e.target.value) || 0)}
-                          className="w-full pl-6 pr-3 py-2 text-xs rounded-xl border border-border bg-background outline-none focus:ring-2 focus:ring-primary font-medium"
+                          className="w-full pl-3 pr-12 py-2 text-xs rounded-xl border border-border bg-background outline-none focus:ring-2 focus:ring-primary font-medium"
                         />
-                        <span className="absolute left-2.5 top-2.5 text-xs font-bold text-muted-foreground">€</span>
+                        <span className="absolute right-2.5 top-2.5 text-[10px] font-bold text-muted-foreground">МКД</span>
                       </div>
                       <label className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-border bg-muted/30 cursor-pointer text-[11px] font-bold text-foreground select-none">
                         <input
@@ -931,9 +932,7 @@ export const ProductEditor: React.FC<ProductEditorProps> = ({
                           </div>
                           <div className="flex items-center gap-3">
                             <span className="font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/20">
-                              {Number(opt.priceModifier || 0) >= 0
-                                ? `+€${Number(opt.priceModifier || 0).toFixed(2)}`
-                                : `-€${Math.abs(Number(opt.priceModifier || 0)).toFixed(2)}`}
+                              {formatCurrency(opt.priceModifier || 0, true)}
                             </span>
                             {isSuperAdmin && (
                               <button

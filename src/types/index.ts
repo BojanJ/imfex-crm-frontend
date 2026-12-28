@@ -86,7 +86,7 @@ export interface Product {
   minStockLevel?: number;
   primarySupplierId?: string | null;
   barcode?: string | null;
-  purchasePrice?: number; // Набавна цена (€)
+  purchasePrice?: number; // Набавна цена (МКД)
   linkedAccessoryCategories?: string[]; // e.g. ['Автоматика', 'Шини', 'Додатоци']
   defaultAccessories?: Record<string, string>; // categoryName -> productId
   models: ProductModel[];

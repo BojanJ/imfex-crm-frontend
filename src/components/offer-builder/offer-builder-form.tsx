@@ -72,8 +72,8 @@ export const OfferBuilderForm: React.FC<OfferBuilderFormProps> = ({ existingOffe
   const companySettingsQuery = useCompanySettingsQuery();
   const companySettings = companySettingsQuery.data ?? imfexStore.getCompanySettings();
   const oversizeThreshold = Number(companySettings?.oversizeAreaThreshold ?? 8);
-  const oversizeRate = Number(companySettings?.oversizeRatePerSqm ?? 45);
-  const defaultHourlyRate = Number(companySettings?.defaultHourlyLaborRate ?? 25);
+  const oversizeRate = Number(companySettings?.oversizeRatePerSqm ?? 2781);
+  const defaultHourlyRate = Number(companySettings?.defaultHourlyLaborRate ?? 1545);
 
   const customers = useMemo(() => {
     const base = customersQuery.data ?? imfexStore.getCustomers();
@@ -228,7 +228,7 @@ export const OfferBuilderForm: React.FC<OfferBuilderFormProps> = ({ existingOffe
         const firstProd = (urlProductId && prods.find((p) => p.id === urlProductId)) || prods[0];
         const firstModel = firstProd?.models[0];
         const defaultSpecs = buildDefaultSpecificationsForProduct(firstProd);
-        let initUnitPrice = Number(firstModel?.basePrice || 945);
+        let initUnitPrice = Number(firstModel?.basePrice || 0);
         defaultSpecs.forEach((s) => {
           const k = firstProd.specificationKeys.find((key) => key.id === s.specificationKeyId);
           const o = k?.options.find((opt) => opt.id === s.specificationOptionId);
@@ -344,8 +344,8 @@ export const OfferBuilderForm: React.FC<OfferBuilderFormProps> = ({ existingOffe
       widthMm: 3000,
       heightMm: 2500,
       quantity: 1,
-      unitPrice: firstModel?.basePrice || 500,
-      totalPrice: firstModel?.basePrice || 500,
+      unitPrice: firstModel?.basePrice || 0,
+      totalPrice: firstModel?.basePrice || 0,
       specifications: defaultSpecs,
     };
     const calcPrice = calculateItemUnitPrice(baseItem);
@@ -1105,7 +1105,7 @@ export const OfferBuilderForm: React.FC<OfferBuilderFormProps> = ({ existingOffe
                           <SearchableSelect
                             options={selectedProd.models.map((m) => ({
                               value: m.id,
-                              label: `${m.name} - (€${Number(m.basePrice).toFixed(2)})`,
+                              label: `${m.name} - (${formatCurrency(m.basePrice)})`,
                             }))}
                             value={item.productModelId || ''}
                             onChange={(val) => handleUpdateItem(idx, { productModelId: val })}
@@ -1218,7 +1218,7 @@ export const OfferBuilderForm: React.FC<OfferBuilderFormProps> = ({ existingOffe
                                                 ...key.options.map((opt) => ({
                                                   value: opt.id,
                                                   label: `${opt.label}${opt.isDefault ? ' (Default)' : ''} ${
-                                                    opt.priceModifier !== 0 ? `(+€${opt.priceModifier})` : ''
+                                                    opt.priceModifier !== 0 ? `(${formatCurrency(opt.priceModifier, true)})` : ''
                                                   }`,
                                                 })),
                                               ]}
@@ -1305,7 +1305,7 @@ export const OfferBuilderForm: React.FC<OfferBuilderFormProps> = ({ existingOffe
                                         placeholder="Вредност на спецификација..."
                                         className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background outline-none font-medium"
                                       />
-                                      <div className="relative w-24">
+                                      <div className="relative w-32">
                                         <input
                                           type="number"
                                           step="0.01"
@@ -1315,11 +1315,11 @@ export const OfferBuilderForm: React.FC<OfferBuilderFormProps> = ({ existingOffe
                                               customPriceModifier: parseFloat(e.target.value) || 0,
                                             })
                                           }
-                                          placeholder="+€0"
-                                          title="Доплата во евра (опционално)"
-                                          className="w-full pl-5 pr-2 py-1.5 text-xs rounded-lg border border-border bg-background outline-none font-bold"
+                                          placeholder="+0"
+                                          title="Доплата во денари (опционално)"
+                                          className="w-full pl-2.5 pr-11 py-1.5 text-xs rounded-lg border border-border bg-background outline-none font-bold"
                                         />
-                                        <span className="absolute left-2 top-1.5 text-xs font-bold text-muted-foreground">€</span>
+                                        <span className="absolute right-2 top-2 text-[10px] font-bold text-muted-foreground">МКД</span>
                                       </div>
                                     </div>
                                   </div>

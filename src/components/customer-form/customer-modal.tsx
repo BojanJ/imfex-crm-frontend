@@ -292,14 +292,14 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold mb-1">{t('customers.credit_limit')} (€)</label>
+              <label className="block text-xs font-semibold mb-1">{t('customers.credit_limit')} (МКД)</label>
               <input
                 type="number"
                 min="0"
-                step="100"
+                step="0.01"
                 value={creditLimit}
                 onChange={(e) => setCreditLimit(e.target.value)}
-                placeholder="пр. 10000"
+                placeholder="пр. 100000"
                 className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-background outline-none focus:ring-2 focus:ring-primary tabular-nums"
               />
             </div>

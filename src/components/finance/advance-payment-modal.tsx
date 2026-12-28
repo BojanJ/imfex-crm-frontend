@@ -11,7 +11,7 @@ import { ConfirmModal } from '@/components/ui/confirm-modal';
 import { toast } from '@/components/ui/toastr';
 import { useEscapeKey } from '@/components/ui/use-escape-key';
 import {
-  Euro,
+  Banknote,
   X,
   CheckCircle2,
   Truck,
@@ -239,7 +239,7 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
     } else {
       toast.success(
         'Уплатата на аванс е евидентирана',
-        `Запишана уплата од €${Number(amount).toFixed(2)}${result.advanceInvoice ? ` со Авансна фактура ${result.advanceInvoice.invoiceNumber}` : ''}.`
+        `Запишана уплата од ${formatCurrency(amount)}${result.advanceInvoice ? ` со Авансна фактура ${result.advanceInvoice.invoiceNumber}` : ''}.`
       );
     }
 
@@ -253,6 +253,10 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
     e.preventDefault();
     if (!activeProject && !resolvedOffer) {
       toast.error('Изберете Понуда или Проект за уплатата на аванс.');
+      return;
+    }
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+      toast.error('Внесете валиден износ на аванс поголем од 0 МКД.');
       return;
     }
     setIsConfirmOpen(true);
@@ -269,7 +273,7 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-500">
-              <Euro className="w-5 h-5" />
+              <Banknote className="w-5 h-5" />
             </div>
             <div>
               <h3 className="font-extrabold text-base text-foreground">
@@ -278,7 +282,7 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
               <p className="text-[11px] text-muted-foreground">
                 Клиент: <strong>{clientLabel}</strong>{' '}
                 {activeProject ? `• Проект: ${activeProject.projectNumber}` : ''}{' '}
-                {resolvedOffer ? `• Понуда: ${resolvedOffer.offerNumber} (Вкупно: €${totalAmount.toFixed(2)})` : ''}
+                {resolvedOffer ? `• Понуда: ${resolvedOffer.offerNumber} (Вкупно: ${formatCurrency(totalAmount)})` : ''}
               </p>
             </div>
           </div>
@@ -349,7 +353,7 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-bold mb-1 text-foreground">Износ на аванс (€) *</label>
+              <label className="block font-bold mb-1 text-foreground">Износ на аванс (МКД) *</label>
               <input
                 type="number"
                 step="0.01"
@@ -359,7 +363,7 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
                 className="w-full px-3 py-2 rounded-lg border border-border bg-background font-extrabold text-emerald-500 outline-none focus:ring-2 focus:ring-emerald-500"
               />
               <span className="text-[10px] text-muted-foreground block mt-1">
-                Од вкупно €{totalAmount.toFixed(2)}
+                Од вкупно {formatCurrency(totalAmount)}
               </span>
             </div>
 
@@ -398,7 +402,7 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
             />
             <div className="flex-1">
               <span className="font-bold text-foreground flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 text-primary" /> Автоматски издај Авансна Фактура ({percentage || 0}% = €{Number(amount || 0).toFixed(2)} со пресметан 18% ДДВ)
+                <FileText className="w-3.5 h-3.5 text-primary" /> Автоматски издај Авансна Фактура ({percentage || 0}% = {formatCurrency(amount || 0)} со пресметан 18% ДДВ)
               </span>
               <span className="text-[11px] text-muted-foreground block">
                 Овој аванс автоматски ќе се одбие кога ќе се издава Конечната фактура за проектот.
@@ -571,7 +575,7 @@ export const AdvancePaymentModal: React.FC<AdvancePaymentModalProps> = ({
         <ConfirmModal
           isOpen={isConfirmOpen}
           title="Потврда за Уплата на Аванс"
-          message={`Дали сте сигурни дека сакате да ја потврдите уплатата на аванс од €${Number(amount || 0).toFixed(2)} (${percentage || 0}%) за клиент „${clientLabel}“${
+          message={`Дали сте сигурни дека сакате да ја потврдите уплатата на аванс од ${formatCurrency(amount || 0)} (${percentage || 0}%) за клиент „${clientLabel}“${
             !activeProject && resolvedOffer && resolvedOffer.status !== 'ACCEPTED'
               ? ` (Понудата ${resolvedOffer.offerNumber} автоматски ќе добие статус ПРИФАТЕНА и ќе се отвори оперативен проект)`
               : ''

@@ -10,7 +10,7 @@ import type {
   ServiceTicket,
 } from '@/types';
 import { formatDate, resolveOfferValidUntil } from '@/lib/date-format';
-import { formatCurrency, formatMkd } from '@/lib/formatters';
+import { formatAmountBare, formatCurrency } from '@/lib/formatters';
 import { getServiceTypeLabel } from '@/lib/enum-labels';
 
 export interface VectorPdfResult {
@@ -556,8 +556,8 @@ export async function generateOfferVectorPdf(
     pdf.text('#', margin + 4, y + 5.6, { align: 'center' });
     pdf.text('ОПИС И СПЕЦИФИКАЦИЈА', margin + 10, y + 5.6);
     pdf.text('КОЛ.', margin + contentWidth - 54, y + 5.6, { align: 'center' });
-    pdf.text('ЕД. ЦЕНА', margin + contentWidth - 28, y + 5.6, { align: 'right' });
-    pdf.text('ВКУПНО', margin + contentWidth - 3, y + 5.6, { align: 'right' });
+    pdf.text('ЦЕНА (МКД)', margin + contentWidth - 28, y + 5.6, { align: 'right' });
+    pdf.text('ВКУПНО (МКД)', margin + contentWidth - 3, y + 5.6, { align: 'right' });
     y += 8.5;
   };
 
@@ -631,12 +631,12 @@ export async function generateOfferVectorPdf(
     pdf.setFont(fontName, 'normal');
     pdf.setFontSize(8.5);
     pdf.setTextColor(...COLORS.slate700);
-    pdf.text(formatCurrency(item.unitPrice), margin + contentWidth - 28, y + 5.2, { align: 'right' });
+    pdf.text(formatAmountBare(item.unitPrice), margin + contentWidth - 28, y + 5.2, { align: 'right' });
 
     pdf.setFont(fontName, 'bold');
     pdf.setFontSize(8.5);
     pdf.setTextColor(...COLORS.slate900);
-    pdf.text(formatCurrency(item.totalPrice), margin + contentWidth - 3, y + 5.2, { align: 'right' });
+    pdf.text(formatAmountBare(item.totalPrice), margin + contentWidth - 3, y + 5.2, { align: 'right' });
 
     y += rowH;
   }
@@ -1007,8 +1007,8 @@ export async function generateSalesInvoiceVectorPdf(
     pdf.text('#', margin + 4, y + 5.6, { align: 'center' });
     pdf.text('НАЗИВ НА ДОБРО / УСЛУГА', margin + 10, y + 5.6);
     pdf.text('КОЛ.', margin + contentWidth - 54, y + 5.6, { align: 'center' });
-    pdf.text('ЕД. ЦЕНА', margin + contentWidth - 28, y + 5.6, { align: 'right' });
-    pdf.text('ВКУПНО', margin + contentWidth - 3, y + 5.6, { align: 'right' });
+    pdf.text('ЦЕНА (МКД)', margin + contentWidth - 28, y + 5.6, { align: 'right' });
+    pdf.text('ВКУПНО (МКД)', margin + contentWidth - 3, y + 5.6, { align: 'right' });
     y += 8.5;
   };
   drawInvTableHeader();
@@ -1055,10 +1055,10 @@ export async function generateSalesInvoiceVectorPdf(
     pdf.text(String(item.quantity), margin + contentWidth - 54, y + 5, { align: 'center' });
     pdf.setFont(fontName, 'normal');
     pdf.setTextColor(...COLORS.slate700);
-    pdf.text(formatCurrency(item.unitPrice), margin + contentWidth - 28, y + 5, { align: 'right' });
+    pdf.text(formatAmountBare(item.unitPrice), margin + contentWidth - 28, y + 5, { align: 'right' });
     pdf.setFont(fontName, 'bold');
     pdf.setTextColor(...COLORS.slate900);
-    pdf.text(formatCurrency(item.totalPrice), margin + contentWidth - 3, y + 5, { align: 'right' });
+    pdf.text(formatAmountBare(item.totalPrice), margin + contentWidth - 3, y + 5, { align: 'right' });
 
     y += rowH;
   }
@@ -1126,16 +1126,7 @@ export async function generateSalesInvoiceVectorPdf(
       ? 'ОСТАТОК ЗА ДОПЛАТА ПО ФАКТУРА:'
       : 'ВКУПНО ЗА ПЛАЌАЊЕ:',
     margin + 6,
-    y + 7.5
-  );
-  pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(7.5);
-  pdf.setTextColor(...COLORS.slate300);
-  const fxRate = Number(invoice.exchangeRate || company.eurToMkdRate || 61.5);
-  pdf.text(
-    `Денарска противвредност (1 € = ${fxRate.toFixed(2)} МКД): ${formatMkd(Number(invoice.totalAmount || 0) * fxRate)}`,
-    margin + 6,
-    y + 13.5
+    y + 10.5
   );
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(15);
@@ -1490,8 +1481,8 @@ export async function generatePurchaseOrderVectorPdf(
   pdf.text('Опис / Артикл', margin + 12, y + 5.5);
   pdf.text('Тип', margin + 108, y + 5.5);
   pdf.text('Кол.', margin + 128, y + 5.5, { align: 'right' });
-  pdf.text('Ед. цена', margin + 152, y + 5.5, { align: 'right' });
-  pdf.text('Вкупно', pageWidth - margin - 3, y + 5.5, { align: 'right' });
+  pdf.text('Цена (МКД)', margin + 152, y + 5.5, { align: 'right' });
+  pdf.text('Вкупно (МКД)', pageWidth - margin - 3, y + 5.5, { align: 'right' });
   y += 10;
 
   (purchase.items || []).forEach((it, idx) => {
@@ -1512,9 +1503,9 @@ export async function generatePurchaseOrderVectorPdf(
     pdf.text(titleLines, margin + 12, y + 2.5);
     pdf.text(it.itemType === 'STOCK' ? 'Залиха' : 'Трошок', margin + 108, y + 2.5);
     pdf.text(String(it.quantity || 1), margin + 128, y + 2.5, { align: 'right' });
-    pdf.text(formatCurrency(it.unitCost), margin + 152, y + 2.5, { align: 'right' });
+    pdf.text(formatAmountBare(it.unitCost), margin + 152, y + 2.5, { align: 'right' });
     pdf.setFont(fontName, 'bold');
-    pdf.text(formatCurrency(it.totalCost), pageWidth - margin - 3, y + 2.5, { align: 'right' });
+    pdf.text(formatAmountBare(it.totalCost), pageWidth - margin - 3, y + 2.5, { align: 'right' });
     y += rowH;
   });
 
@@ -1765,7 +1756,7 @@ export async function generateServiceReportVectorPdf(
   // Parts Consumed Table
   const parts = ticket.partsConsumed || [];
   const partsTotal = parts.reduce((sum, p) => sum + Number(p.unitCost || 0) * Number(p.quantity || 1), 0);
-  const rate = Number(ticket.hourlyRate ?? company.defaultHourlyLaborRate ?? 25);
+  const rate = Number(ticket.hourlyRate ?? company.defaultHourlyLaborRate ?? 1545);
   const laborTotal = Math.round(Number(ticket.laborHours || 0) * rate * 100) / 100;
 
   if (parts.length > 0) {
@@ -1797,18 +1788,18 @@ export async function generateServiceReportVectorPdf(
   // Cost summary box
   pdf.setFillColor(...COLORS.slate50);
   pdf.setDrawColor(...COLORS.slate200);
-  pdf.roundedRect(pageWidth - margin - 80, y, 80, 22, 2, 2, 'FD');
+  pdf.roundedRect(pageWidth - margin - 94, y, 94, 22, 2, 2, 'FD');
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(8);
   pdf.setTextColor(...COLORS.slate700);
-  pdf.text('Делови:', pageWidth - margin - 76, y + 6);
+  pdf.text('Делови:', pageWidth - margin - 90, y + 6);
   pdf.text(formatCurrency(partsTotal), pageWidth - margin - 4, y + 6, { align: 'right' });
-  pdf.text(`Работна рака (${ticket.laborHours} ч × €${rate}):`, pageWidth - margin - 76, y + 12);
+  pdf.text(`Труд (${ticket.laborHours} ч × ${formatAmountBare(rate)}):`, pageWidth - margin - 90, y + 12);
   pdf.text(formatCurrency(laborTotal), pageWidth - margin - 4, y + 12, { align: 'right' });
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(9);
   pdf.setTextColor(...COLORS.navy);
-  pdf.text('ВКУПНО (без ДДВ):', pageWidth - margin - 76, y + 18.5);
+  pdf.text('ВКУПНО (без ДДВ):', pageWidth - margin - 90, y + 18.5);
   pdf.text(formatCurrency(partsTotal + laborTotal), pageWidth - margin - 4, y + 18.5, { align: 'right' });
 
   const sigY = Math.max(y + 36, pageHeight - 36);

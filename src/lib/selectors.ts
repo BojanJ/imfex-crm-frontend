@@ -253,7 +253,7 @@ export function computeProjectFinancialSummary(params: {
   }
 
   // Roll up warranty/project-linked service ticket costs (parts + labor) if provided (BIZ-01)
-  const hourlyRate = Number(companySettings?.defaultHourlyLaborRate ?? 25);
+  const hourlyRate = Number(companySettings?.defaultHourlyLaborRate ?? 1545);
   let serviceCost = 0;
   for (const st of serviceTickets) {
     if (st.installedItem?.projectId === project.id) {

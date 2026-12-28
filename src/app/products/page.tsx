@@ -27,7 +27,7 @@ import { FinancePdfModal } from '@/components/pdf/printable-finance-document';
 import { ProductSelect, ProjectSelect } from '@/components/ui/entity-selectors';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { formatDate } from '@/lib/date-format';
-import { formatTime24 } from '@/lib/formatters';
+import { formatCurrency, formatTime24 } from '@/lib/formatters';
 import { toast } from '@/components/ui/toastr';
 import { ConfirmModal } from '@/components/ui/confirm-modal';
 import { PageLoadingSkeleton } from '@/components/ui/loading-skeleton';
@@ -100,7 +100,7 @@ export default function ProductsPage() {
   const [newProdCatId, setNewProdCatId] = useState('');
   const [newProdType, setNewProdType] = useState<ProductStockType>('STOCK');
   const [newProdStock, setNewProdStock] = useState<number>(10);
-  const [newProdPrice, setNewProdPrice] = useState<number>(250);
+  const [newProdPrice, setNewProdPrice] = useState<number>(0);
   const [newProdPurchasePrice, setNewProdPurchasePrice] = useState<number>(0);
   const [newProdDesc, setNewProdDesc] = useState('');
 
@@ -374,7 +374,7 @@ export default function ProductsPage() {
           id: `mod-${Date.now()}`,
           productId: prodId,
           name: `${newProdName.trim()} Стандард`,
-          basePrice: Number(newProdPrice || 250),
+          basePrice: Number(newProdPrice || 0),
         },
       ],
       specificationKeys: [],
@@ -634,11 +634,11 @@ export default function ProductsPage() {
                           </td>
                           {showPurchaseCost && (
                             <td className="py-3.5 px-4 tabular-nums text-muted-foreground whitespace-nowrap">
-                              {costPrice > 0 ? `€${costPrice.toFixed(2)}` : '—'}
+                              {costPrice > 0 ? formatCurrency(costPrice) : '—'}
                             </td>
                           )}
                           <td className="py-3.5 px-4 tabular-nums font-semibold text-foreground whitespace-nowrap">
-                            {baseSellPrice > 0 ? `€${baseSellPrice.toFixed(2)}` : '—'}
+                            {baseSellPrice > 0 ? formatCurrency(baseSellPrice) : '—'}
                           </td>
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             <StatusBadge variant={stockVariant} dot>
@@ -1218,7 +1218,7 @@ export default function ProductsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold mb-1">{t('products.purchase_cost_ex_vat')} (€)</label>
+                  <label className="block font-semibold mb-1">{t('products.purchase_cost_ex_vat')} (МКД)</label>
                   <input
                     type="number"
                     min="0"

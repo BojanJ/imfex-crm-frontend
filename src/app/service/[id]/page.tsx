@@ -81,7 +81,7 @@ export default function ServiceTicketDetailPage({ params }: { params: Promise<{ 
   const [priority, setPriority] = useState<ServicePriority>('MEDIUM');
   const [billingType, setBillingType] = useState<ServiceBillingType>('WARRANTY');
   const [hourlyRate, setHourlyRate] = useState<number>(
-    Number(imfexStore.getCompanySettings().defaultHourlyLaborRate ?? 25)
+    Number(imfexStore.getCompanySettings().defaultHourlyLaborRate ?? 1545)
   );
   const [assignedTechnicianId, setAssignedTechnicianId] = useState<string>('');
   const [scheduledDate, setScheduledDate] = useState<string>('');
@@ -107,7 +107,7 @@ export default function ServiceTicketDetailPage({ params }: { params: Promise<{ 
     setStatus(tk.status);
     setPriority(tk.priority);
     setBillingType((tk.billingType as ServiceBillingType) || 'WARRANTY');
-    setHourlyRate(Number(tk.hourlyRate ?? imfexStore.getCompanySettings().defaultHourlyLaborRate ?? 25));
+    setHourlyRate(Number(tk.hourlyRate ?? imfexStore.getCompanySettings().defaultHourlyLaborRate ?? 1545));
     setAssignedTechnicianId(tk.assignedTechnicianId || '');
     const parsedSched = splitIsoDateTime(tk.scheduledDate);
     setScheduledDate(
@@ -156,7 +156,7 @@ export default function ServiceTicketDetailPage({ params }: { params: Promise<{ 
       name: 'Резервен Опто-Сензор / Релеј',
       code: 'REL-FUS-12V',
       quantity: 1,
-      unitCost: 15.0,
+      unitCost: 0,
     };
     setPartsConsumed((prev) => [...prev, newPart]);
   };
@@ -266,7 +266,6 @@ export default function ServiceTicketDetailPage({ params }: { params: Promise<{ 
       advanceDeductedAmount: 0,
       totalAmount,
       paidAmount: 0,
-      exchangeRate: Number(cs.eurToMkdRate ?? 61.5),
       notes: `Сервисна интервенција ${ticket.ticketNumber}${ticket.installedItem?.title ? ` — ${ticket.installedItem.title}` : ''}`,
       items: invoiceItems,
       createdAt: new Date().toISOString(),
@@ -672,12 +671,12 @@ export default function ServiceTicketDetailPage({ params }: { params: Promise<{ 
                 </div>
                 <div className="space-y-1.5">
                   <label className="block font-medium text-muted-foreground">
-                    {t('service.hourly_rate')} (€/h)
+                    {t('service.hourly_rate')} (МКД/ч)
                   </label>
                   <input
                     type="number"
                     min="0"
-                    step="1"
+                    step="0.01"
                     value={hourlyRate}
                     onChange={(e) => setHourlyRate(parseFloat(e.target.value) || 0)}
                     className="w-full h-9 px-3 rounded-lg border border-border bg-background font-semibold text-foreground tabular-nums outline-none focus:border-primary"

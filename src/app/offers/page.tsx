@@ -29,7 +29,7 @@ import {
   Edit3,
   Trash2,
   Briefcase,
-  Euro,
+  Banknote,
   Receipt,
   Copy,
   Eye,
@@ -307,7 +307,7 @@ export default function OffersPage() {
                           title={t('offers.advance_tooltip')}
                           aria-label={t('offers.advance_tooltip')}
                         >
-                          <Euro className="w-3.5 h-3.5" />
+                          <Banknote className="w-3.5 h-3.5" />
                         </button>
                       )}
                       <button
@@ -458,7 +458,7 @@ export default function OffersPage() {
                                 title={t('offers.advance_tooltip')}
                                 aria-label={t('offers.advance_tooltip')}
                               >
-                                <Euro className="w-3 h-3 text-muted-foreground" />
+                                <Banknote className="w-3 h-3 text-muted-foreground" />
                                 <span className="hidden xl:inline">{t('offers.advance')}</span>
                               </button>
 

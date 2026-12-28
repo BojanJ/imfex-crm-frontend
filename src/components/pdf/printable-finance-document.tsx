@@ -7,7 +7,7 @@ import {
   generateDispatchNoteVectorPdf,
 } from '@/lib/pdf-generator';
 import { formatDate } from '@/lib/date-format';
-import { formatCurrency, formatMkd } from '@/lib/formatters';
+import { formatCurrency } from '@/lib/formatters';
 import { imfexStore } from '@/lib/store';
 import { canEmailInvoices } from '@/lib/rbac';
 import { apiClient, ApiError } from '@/lib/api-client';
@@ -156,8 +156,8 @@ export const PrintableSalesInvoice: React.FC<PrintableInvoiceProps> = ({ invoice
                   <th className="p-3 text-center w-10">#</th>
                   <th className="p-3">НАЗИВ НА ДОБРО / УСЛУГА</th>
                   <th className="p-3 text-center w-20">КОЛ.</th>
-                  <th className="p-3 text-right w-28">ЕД. ЦЕНА (€)</th>
-                  <th className="p-3 text-right w-32">ВКУПНО (€)</th>
+                  <th className="p-3 text-right w-28">ЕД. ЦЕНА (МКД)</th>
+                  <th className="p-3 text-right w-32">ВКУПНО (МКД)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -171,10 +171,10 @@ export const PrintableSalesInvoice: React.FC<PrintableInvoiceProps> = ({ invoice
                       )}
                     </td>
                     <td className="p-3 text-center font-bold text-slate-800">{item.quantity}</td>
-                    <td className="p-3 text-right font-medium text-slate-700">
+                    <td className="p-3 text-right font-medium text-slate-700 whitespace-nowrap">
                       {formatCurrency(item.unitPrice)}
                     </td>
-                    <td className="p-3 text-right font-black text-slate-900">
+                    <td className="p-3 text-right font-black text-slate-900 whitespace-nowrap">
                       {formatCurrency(item.totalPrice)}
                     </td>
                   </tr>
@@ -234,14 +234,8 @@ export const PrintableSalesInvoice: React.FC<PrintableInvoiceProps> = ({ invoice
                   ? 'ОСТАТОК ЗА ДОПЛАТА ПО ФАКТУРА:'
                   : 'ВКУПНО ЗА ПЛАЌАЊЕ:'}
               </span>
-              <span className="text-[11px] text-slate-300">
-                {(() => {
-                  const fx = Number(invoice.exchangeRate || company.eurToMkdRate || 61.5);
-                  return `Во денарска противвредност по среден курс на НБРСМ (1 € = ${fx.toFixed(2)} МКД: ${formatMkd(Number(invoice.totalAmount || 0) * fx)})`;
-                })()}
-              </span>
             </div>
-            <span className="text-2xl font-black font-mono">
+            <span className="text-2xl font-black font-mono whitespace-nowrap">
               {formatCurrency(invoice.totalAmount)}
             </span>
           </div>

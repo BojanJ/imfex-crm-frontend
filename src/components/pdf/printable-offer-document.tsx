@@ -320,8 +320,8 @@ export const PrintableOfferDocument: React.FC<PrintableOfferDocumentProps> = ({
                         </div>
                       </td>
                       <td className="p-3 text-center font-extrabold text-slate-800">{item.quantity}</td>
-                      <td className="p-3 text-right font-medium text-slate-700">{formatCurrency(item.unitPrice)}</td>
-                      <td className="p-3 text-right font-black text-slate-900">{formatCurrency(item.totalPrice)}</td>
+                      <td className="p-3 text-right font-medium text-slate-700 whitespace-nowrap">{formatCurrency(item.unitPrice)}</td>
+                      <td className="p-3 text-right font-black text-slate-900 whitespace-nowrap">{formatCurrency(item.totalPrice)}</td>
                     </tr>
                   );
                 })}
