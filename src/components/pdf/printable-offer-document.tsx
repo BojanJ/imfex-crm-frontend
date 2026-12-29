@@ -6,6 +6,7 @@ import { formatDate, resolveOfferValidUntil } from '@/lib/date-format';
 import { formatCurrency } from '@/lib/formatters';
 import { getServiceTypeLabel } from '@/lib/enum-labels';
 import { imfexStore } from '@/lib/store';
+import { ImfexLogoMark } from '@/components/pdf/imfex-logo-mark';
 
 interface PrintableOfferDocumentProps {
   offer: Offer;
@@ -52,17 +53,7 @@ export const PrintableOfferDocument: React.FC<PrintableOfferDocumentProps> = ({
       <div className="w-full min-h-[1120px] bg-[#0b1329] text-white p-10 flex flex-col justify-between relative overflow-hidden page-break-after">
         {/* Top Brand Block */}
         <div className="text-center pt-8 space-y-3 z-10">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/10 border border-white/20 mb-2">
-            <svg className="w-10 h-10 text-white" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M4 4h16v3H4V4zm0 6h12v3H4v-3zm0 6h8v3H4v-3z" />
-            </svg>
-          </div>
-          <h1 className="text-3xl font-black tracking-widest text-white uppercase">IMFEX</h1>
-          <div className="flex items-center justify-center gap-3">
-            <span className="h-[1px] w-12 bg-blue-400/60" />
-            <span className="text-xs font-bold tracking-widest text-blue-300 uppercase">GROUP</span>
-            <span className="h-[1px] w-12 bg-blue-400/60" />
-          </div>
+          <ImfexLogoMark variant="light" className="h-28 w-auto mx-auto mb-2" />
           <p className="text-[11px] font-extrabold tracking-widest text-slate-400 uppercase">
             SOLUTIONS BUILT TO LAST.
           </p>
@@ -132,9 +123,7 @@ export const PrintableOfferDocument: React.FC<PrintableOfferDocumentProps> = ({
           {/* Header Bar */}
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-4">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 text-white font-black text-xs flex items-center justify-center">
-                iF
-              </div>
+              <ImfexLogoMark variant="dark" className="h-9 w-auto shrink-0" />
               <span className="font-black text-sm tracking-wider text-slate-900">{company.companyName}</span>
             </div>
             <span className="font-bold text-xs text-slate-500 font-mono">ПОНУДА {offer.offerNumber}</span>
@@ -254,9 +243,7 @@ export const PrintableOfferDocument: React.FC<PrintableOfferDocumentProps> = ({
           {/* Header Bar */}
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-4">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 text-white font-black text-xs flex items-center justify-center">
-                iF
-              </div>
+              <ImfexLogoMark variant="dark" className="h-9 w-auto shrink-0" />
               <span className="font-black text-sm tracking-wider text-slate-900">{company.companyName}</span>
             </div>
             <span className="font-bold text-xs text-slate-500 font-mono">ПОНУДА {offer.offerNumber}</span>
@@ -401,9 +388,7 @@ export const PrintableOfferDocument: React.FC<PrintableOfferDocumentProps> = ({
           {/* Header Bar */}
           <div className="flex justify-between items-center border-b-2 border-slate-900 pb-4">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 text-white font-black text-xs flex items-center justify-center">
-                iF
-              </div>
+              <ImfexLogoMark variant="dark" className="h-9 w-auto shrink-0" />
               <span className="font-black text-sm tracking-wider text-slate-900">{company.companyName}</span>
             </div>
             <span className="font-bold text-xs text-slate-500 font-mono">ПОНУДА {offer.offerNumber}</span>
@@ -478,9 +463,7 @@ export const PrintableOfferDocument: React.FC<PrintableOfferDocumentProps> = ({
           <div className="bg-[#0b1329] text-white p-6 rounded-2xl flex items-center justify-between shadow-xl mt-6">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-white text-slate-900 font-black text-[10px] flex items-center justify-center">
-                  iF
-                </div>
+                <ImfexLogoMark variant="light" className="h-8 w-auto shrink-0" />
                 <span className="font-black text-sm tracking-wider text-white">{company.companyName}</span>
               </div>
               <p className="text-[11px] text-slate-300">📍 {company.address}</p>

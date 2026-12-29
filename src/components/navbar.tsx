@@ -7,6 +7,7 @@ import { useTheme } from '@/lib/theme-context';
 import { imfexStore, useImfexStore } from '@/lib/store';
 import { getUserRoleLabel } from '@/lib/enum-labels';
 import { UserProfile } from '@/types';
+import { ImfexLogoMark } from '@/components/pdf/imfex-logo-mark';
 import { Menu, LogOut, Sun, Moon } from 'lucide-react';
 
 interface NavbarProps {
@@ -46,9 +47,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileMenuToggle }) => {
 
         {/* Brand Logo */}
         <Link href="/" className="flex items-center gap-2.5 min-w-0 group">
-          <span className="bg-primary text-primary-foreground px-2 py-0.5 rounded-md text-xs font-bold tracking-wider">
-            IMFEX
-          </span>
+          <ImfexLogoMark variant="auto" className="h-9 w-auto shrink-0" />
           <span className="hidden sm:inline text-foreground/90 text-xs font-semibold tracking-tight truncate group-hover:text-foreground transition-colors">
             {t('app_title')}
           </span>

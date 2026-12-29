@@ -27,14 +27,29 @@ export interface FontBundle {
   bold: string;
 }
 
-// Cached base64 font payloads across calls
+export interface LogoBundle {
+  dark: string; // data:image/png;base64,... (for light/white backgrounds)
+  light: string; // data:image/png;base64,... (for dark navy backgrounds)
+}
+
+const LOGO_ASPECT_HEIGHT_OVER_WIDTH = 546 / 408;
+
+// Cached base64 font & logo payloads across calls
 let cachedFontsPromise: Promise<FontBundle | null> | null = null;
 let customFontLoader: (() => Promise<FontBundle | null>) | null = null;
+let cachedLogosPromise: Promise<LogoBundle | null> | null = null;
+let customLogoLoader: (() => Promise<LogoBundle | null>) | null = null;
 
 /** Allows non-browser environments (e.g. Vitest tests) to supply font buffers without Node imports in client bundles. */
 export function registerPdfFontLoader(loader: (() => Promise<FontBundle | null>) | null): void {
   customFontLoader = loader;
   cachedFontsPromise = null;
+}
+
+/** Allows non-browser environments (e.g. Vitest tests) to supply official logo PNGs without Node imports in client bundles. */
+export function registerPdfLogoLoader(loader: (() => Promise<LogoBundle | null>) | null): void {
+  customLogoLoader = loader;
+  cachedLogosPromise = null;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -83,7 +98,39 @@ async function loadCyrillicFonts(): Promise<FontBundle | null> {
   return cachedFontsPromise;
 }
 
-async function createVectorPdfDoc(): Promise<{ pdf: jsPDF; fontName: string }> {
+async function loadBrandLogos(): Promise<LogoBundle | null> {
+  if (cachedLogosPromise) return cachedLogosPromise;
+
+  cachedLogosPromise = (async () => {
+    try {
+      if (customLogoLoader) {
+        return await customLogoLoader();
+      }
+      if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        const [darkRes, lightRes] = await Promise.all([
+          fetch('/images/imfex-logo-dark.png'),
+          fetch('/images/imfex-logo-light.png'),
+        ]);
+        if (!darkRes.ok || !lightRes.ok) return null;
+        const [darkBuf, lightBuf] = await Promise.all([
+          darkRes.arrayBuffer(),
+          lightRes.arrayBuffer(),
+        ]);
+        return {
+          dark: `data:image/png;base64,${arrayBufferToBase64(darkBuf)}`,
+          light: `data:image/png;base64,${arrayBufferToBase64(lightBuf)}`,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  })();
+
+  return cachedLogosPromise;
+}
+
+async function createVectorPdfDoc(): Promise<{ pdf: jsPDF; fontName: string; logos: LogoBundle | null }> {
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -91,18 +138,18 @@ async function createVectorPdfDoc(): Promise<{ pdf: jsPDF; fontName: string }> {
     compress: true,
   });
 
-  const fonts = await loadCyrillicFonts();
+  const [fonts, logos] = await Promise.all([loadCyrillicFonts(), loadBrandLogos()]);
   if (fonts) {
     pdf.addFileToVFS(FONT_REGULAR_VFS, fonts.regular);
     pdf.addFont(FONT_REGULAR_VFS, FONT_FAMILY, 'normal');
     pdf.addFileToVFS(FONT_BOLD_VFS, fonts.bold);
     pdf.addFont(FONT_BOLD_VFS, FONT_FAMILY, 'bold');
     pdf.setFont(FONT_FAMILY, 'normal');
-    return { pdf, fontName: FONT_FAMILY };
+    return { pdf, fontName: FONT_FAMILY, logos };
   }
 
   pdf.setFont('helvetica', 'normal');
-  return { pdf, fontName: 'helvetica' };
+  return { pdf, fontName: 'helvetica', logos };
 }
 
 function finalizePdf(pdf: jsPDF, filename?: string): VectorPdfResult {
@@ -139,43 +186,34 @@ const COLORS = {
 };
 
 /**
- * Draws the IMFEX GROUP vertical "iF" logo mark using pure vector rectangles and text
- * so generated PDFs stay 100% vector (crisp at any zoom, zero raster images).
+ * Draws the official IMFEX GROUP PNG logo (dark variant for white pages, light variant for dark navy surfaces).
+ * Falls back to a clean text emblem if image loading is unavailable.
  */
 function drawImfexLogoMark(
   pdf: jsPDF,
   fontName: string,
   x: number,
   y: number,
-  widthMm: number = 18
+  widthMm: number = 17,
+  logos: LogoBundle | null = null,
+  variant: 'dark' | 'light' = 'dark'
 ): void {
-  const s = widthMm / 100;
-  // Gray "F" segments
-  pdf.setFillColor(...COLORS.logoGray);
-  pdf.rect(x + 33 * s, y + 4 * s, 52 * s, 15 * s, 'F');
-  pdf.rect(x + 33 * s, y + 25 * s, 38 * s, 14 * s, 'F');
-  pdf.rect(x + 33 * s, y + 45 * s, 16 * s, 40 * s, 'F');
+  const imgData = logos ? (variant === 'light' ? logos.light : logos.dark) : null;
+  if (imgData) {
+    const h = widthMm * LOGO_ASPECT_HEIGHT_OVER_WIDTH;
+    pdf.addImage(imgData, 'PNG', x, y, widthMm, h, undefined, 'FAST');
+    return;
+  }
 
-  // Navy "i" segments
-  pdf.setFillColor(...COLORS.navy);
-  pdf.rect(x + 15 * s, y + 13 * s, 14 * s, 14 * s, 'F');
-  pdf.rect(x + 15 * s, y + 33 * s, 14 * s, 52 * s, 'F');
-
-  // Wordmark: IMFEX
+  // Fallback minimal text badge when PNG assets cannot be loaded
+  const fg = variant === 'light' ? COLORS.white : COLORS.navy;
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(widthMm * 0.62);
-  pdf.setTextColor(...COLORS.navy);
-  pdf.text('IMFEX', x + 50 * s, y + 106 * s, { align: 'center' });
-
-  // Sub-label: — GROUP —
-  pdf.setDrawColor(...COLORS.slate300);
-  pdf.setLineWidth(0.25);
-  pdf.line(x + 14 * s, y + 115 * s, x + 28 * s, y + 115 * s);
-  pdf.line(x + 72 * s, y + 115 * s, x + 86 * s, y + 115 * s);
+  pdf.setTextColor(...fg);
+  pdf.text('IMFEX', x + widthMm / 2, y + widthMm * 0.72, { align: 'center' });
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(widthMm * 0.24);
-  pdf.setTextColor(...COLORS.slate500);
-  pdf.text('GROUP', x + 50 * s, y + 117.5 * s, { align: 'center' });
+  pdf.text('GROUP', x + widthMm / 2, y + widthMm * 0.96, { align: 'center' });
 }
 
 function drawV3PreparedByRow(
@@ -243,19 +281,24 @@ function drawRunningHeader(
   companyName: string,
   rightLabel: string,
   margin: number,
-  pageWidth: number
+  pageWidth: number,
+  logos: LogoBundle | null = null
 ): number {
-  pdf.setFillColor(...COLORS.navy);
-  pdf.roundedRect(margin, 12, 8, 8, 1.5, 1.5, 'F');
-  pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(...COLORS.white);
-  pdf.text('iF', margin + 4, 17.2, { align: 'center' });
+  if (logos?.dark) {
+    drawImfexLogoMark(pdf, fontName, margin, 9.5, 8.5, logos, 'dark');
+  } else {
+    pdf.setFillColor(...COLORS.navy);
+    pdf.roundedRect(margin, 12, 8, 8, 1.5, 1.5, 'F');
+    pdf.setFont(fontName, 'bold');
+    pdf.setFontSize(8);
+    pdf.setTextColor(...COLORS.white);
+    pdf.text('iF', margin + 4, 17.2, { align: 'center' });
+  }
 
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(9.5);
   pdf.setTextColor(...COLORS.slate900);
-  pdf.text(companyName.toUpperCase(), margin + 10.5, 17.2);
+  pdf.text(companyName.toUpperCase(), margin + 11.5, 17.2);
 
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(8.5);
@@ -303,7 +346,7 @@ export async function generateOfferVectorPdf(
   company: CompanySettings,
   filename?: string
 ): Promise<VectorPdfResult> {
-  const { pdf, fontName } = await createVectorPdfDoc();
+  const { pdf, fontName, logos } = await createVectorPdfDoc();
   const pageWidth = pdf.internal.pageSize.getWidth(); // 210
   const pageHeight = pdf.internal.pageSize.getHeight(); // 297
   const margin = 14;
@@ -340,23 +383,27 @@ export async function generateOfferVectorPdf(
   pdf.setFillColor(20, 34, 70);
   pdf.roundedRect(margin, 24, contentWidth, 42, 4, 4, 'F');
 
-  // Brand emblem
-  pdf.setFillColor(37, 99, 235);
-  pdf.roundedRect(pageWidth / 2 - 8, 30, 16, 12, 2.5, 2.5, 'F');
-  pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(12);
-  pdf.setTextColor(...COLORS.white);
-  pdf.text('iF', pageWidth / 2, 38, { align: 'center' });
+  // Brand emblem (official white/light logo on dark navy cover)
+  if (logos?.light) {
+    drawImfexLogoMark(pdf, fontName, pageWidth / 2 - 11.5, 29, 23, logos, 'light');
+  } else {
+    pdf.setFillColor(37, 99, 235);
+    pdf.roundedRect(pageWidth / 2 - 8, 30, 16, 12, 2.5, 2.5, 'F');
+    pdf.setFont(fontName, 'bold');
+    pdf.setFontSize(12);
+    pdf.setTextColor(...COLORS.white);
+    pdf.text('iF', pageWidth / 2, 38, { align: 'center' });
 
-  pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(20);
-  pdf.setTextColor(...COLORS.white);
-  pdf.text('IMFEX GROUP', pageWidth / 2, 52, { align: 'center' });
+    pdf.setFont(fontName, 'bold');
+    pdf.setFontSize(20);
+    pdf.setTextColor(...COLORS.white);
+    pdf.text('IMFEX GROUP', pageWidth / 2, 52, { align: 'center' });
+  }
 
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(8.5);
   pdf.setTextColor(...COLORS.blue300);
-  pdf.text('SOLUTIONS BUILT TO LAST.', pageWidth / 2, 59, { align: 'center' });
+  pdf.text('SOLUTIONS BUILT TO LAST.', pageWidth / 2, logos?.light ? 63.5 : 59, { align: 'center' });
 
   // Main Cover Title
   pdf.setFont(fontName, 'bold');
@@ -475,12 +522,12 @@ export async function generateOfferVectorPdf(
   // PAGE 2+: TECHNICAL SPECIFICATIONS
   // =========================================================================
   pdf.addPage();
-  let y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth);
+  let y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth, logos);
 
   const ensureSpace = (neededMm: number) => {
     if (y + neededMm > maxBodyY) {
       pdf.addPage();
-      y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth);
+      y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth, logos);
     }
   };
 
@@ -637,7 +684,7 @@ export async function generateOfferVectorPdf(
   // COMMERCIAL OVERVIEW & FINANCIALS
   // =========================================================================
   pdf.addPage();
-  y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth);
+  y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth, logos);
 
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(15);
@@ -698,7 +745,7 @@ export async function generateOfferVectorPdf(
 
     if (y + rowH > maxBodyY) {
       pdf.addPage();
-      y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth);
+      y = drawRunningHeader(pdf, fontName, company.companyName, `ПОНУДА ${offer.offerNumber}`, margin, pageWidth, logos);
       drawOfferTableHeader();
     }
 
@@ -942,7 +989,7 @@ export async function generateSalesInvoiceVectorPdf(
   projectNumber?: string,
   filename?: string
 ): Promise<VectorPdfResult> {
-  const { pdf, fontName } = await createVectorPdfDoc();
+  const { pdf, fontName, logos } = await createVectorPdfDoc();
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 14;
@@ -986,8 +1033,8 @@ export async function generateSalesInvoiceVectorPdf(
 
   let y = 13;
 
-  // Brand Vector Logo Mark
-  drawImfexLogoMark(pdf, fontName, margin, y, 17);
+  // Brand Logo Mark (official dark logo on white background)
+  drawImfexLogoMark(pdf, fontName, margin, y, 16, logos, 'dark');
 
   // Company Header (Left)
   const infoX = margin + 21;
@@ -1154,7 +1201,7 @@ export async function generateSalesInvoiceVectorPdf(
 
     if (y + rowH > maxBodyY) {
       pdf.addPage();
-      y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth);
+      y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth, logos);
       drawInvTableHeader();
     }
 
@@ -1199,7 +1246,7 @@ export async function generateSalesInvoiceVectorPdf(
   y += 6.5;
   if (y + 52 > maxBodyY) {
     pdf.addPage();
-    y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth);
+    y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth, logos);
   }
 
   // Right-aligned Soft Totals Card
@@ -1288,7 +1335,7 @@ export async function generateSalesInvoiceVectorPdf(
   // Ensure bottom section (Изработил + Terms + 3-col signatures) fits cleanly
   if (y + 66 > maxBodyY) {
     pdf.addPage();
-    y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth);
+    y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth, logos);
   }
 
   const bottomAnchor = Math.max(y, pageHeight - 86);
@@ -1335,7 +1382,7 @@ export async function generateDispatchNoteVectorPdf(
   company: CompanySettings,
   filename?: string
 ): Promise<VectorPdfResult> {
-  const { pdf, fontName } = await createVectorPdfDoc();
+  const { pdf, fontName, logos } = await createVectorPdfDoc();
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 14;
@@ -1350,8 +1397,8 @@ export async function generateDispatchNoteVectorPdf(
 
   let y = 13;
 
-  // Brand Vector Logo Mark
-  drawImfexLogoMark(pdf, fontName, margin, y, 17);
+  // Brand Logo Mark (official dark logo on white background)
+  drawImfexLogoMark(pdf, fontName, margin, y, 16, logos, 'dark');
 
   // Company Header (Left)
   const infoX = margin + 21;
@@ -1480,7 +1527,7 @@ export async function generateDispatchNoteVectorPdf(
 
     if (y + rowH > maxBodyY) {
       pdf.addPage();
-      y = drawRunningHeader(pdf, fontName, company.companyName, `ИСПРАТНИЦА ${dispatch.dispatchNumber}`, margin, pageWidth);
+      y = drawRunningHeader(pdf, fontName, company.companyName, `ИСПРАТНИЦА ${dispatch.dispatchNumber}`, margin, pageWidth, logos);
       drawDispTableHeader();
     }
 
@@ -1536,7 +1583,7 @@ export async function generateDispatchNoteVectorPdf(
   // Ensure bottom section fits cleanly
   if (y + 72 > maxBodyY) {
     pdf.addPage();
-    y = drawRunningHeader(pdf, fontName, company.companyName, `ИСПРАТНИЦА ${dispatch.dispatchNumber}`, margin, pageWidth);
+    y = drawRunningHeader(pdf, fontName, company.companyName, `ИСПРАТНИЦА ${dispatch.dispatchNumber}`, margin, pageWidth, logos);
   }
 
   const bottomAnchor = Math.max(y, pageHeight - 90);
@@ -1572,7 +1619,7 @@ export async function generatePurchaseOrderVectorPdf(
   company: CompanySettings,
   filename?: string
 ): Promise<VectorPdfResult> {
-  const { pdf, fontName } = await createVectorPdfDoc();
+  const { pdf, fontName, logos } = await createVectorPdfDoc();
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 16;
@@ -1581,15 +1628,19 @@ export async function generatePurchaseOrderVectorPdf(
   // Header
   pdf.setFillColor(...COLORS.navy);
   pdf.rect(0, 0, pageWidth, 34, 'F');
+  const textX = logos?.light ? margin + 17 : margin;
+  if (logos?.light) {
+    drawImfexLogoMark(pdf, fontName, margin, 7, 13, logos, 'light');
+  }
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(14);
   pdf.setTextColor(...COLORS.white);
-  pdf.text(company.companyName || 'IMFEX', margin, 14);
+  pdf.text(company.companyName || 'IMFEX', textX, 14);
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(8);
   pdf.setTextColor(...COLORS.slate300);
-  pdf.text(`${company.address} | ДДВ: ${company.taxId} | ${company.phone}`, margin, 21);
-  if (company.email) pdf.text(company.email, margin, 26.5);
+  pdf.text(`${company.address} | ДДВ: ${company.taxId} | ${company.phone}`, textX, 21);
+  if (company.email) pdf.text(company.email, textX, 26.5);
 
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(12);
@@ -1712,7 +1763,7 @@ export async function generateHandoverProtocolVectorPdf(
   company: CompanySettings,
   filename?: string
 ): Promise<VectorPdfResult> {
-  const { pdf, fontName } = await createVectorPdfDoc();
+  const { pdf, fontName, logos } = await createVectorPdfDoc();
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 16;
@@ -1720,14 +1771,18 @@ export async function generateHandoverProtocolVectorPdf(
 
   pdf.setFillColor(...COLORS.navy);
   pdf.rect(0, 0, pageWidth, 34, 'F');
+  const hpTextX = logos?.light ? margin + 17 : margin;
+  if (logos?.light) {
+    drawImfexLogoMark(pdf, fontName, margin, 7, 13, logos, 'light');
+  }
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(13);
   pdf.setTextColor(...COLORS.white);
-  pdf.text(company.companyName || 'IMFEX', margin, 14);
+  pdf.text(company.companyName || 'IMFEX', hpTextX, 14);
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(8);
   pdf.setTextColor(...COLORS.slate300);
-  pdf.text(`${company.address} | ДДВ: ${company.taxId} | ${company.phone}`, margin, 21);
+  pdf.text(`${company.address} | ДДВ: ${company.taxId} | ${company.phone}`, hpTextX, 21);
 
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(11);
@@ -1839,7 +1894,7 @@ export async function generateServiceReportVectorPdf(
   company: CompanySettings,
   filename?: string
 ): Promise<VectorPdfResult> {
-  const { pdf, fontName } = await createVectorPdfDoc();
+  const { pdf, fontName, logos } = await createVectorPdfDoc();
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 16;
@@ -1847,14 +1902,18 @@ export async function generateServiceReportVectorPdf(
 
   pdf.setFillColor(...COLORS.navy);
   pdf.rect(0, 0, pageWidth, 34, 'F');
+  const srTextX = logos?.light ? margin + 17 : margin;
+  if (logos?.light) {
+    drawImfexLogoMark(pdf, fontName, margin, 7, 13, logos, 'light');
+  }
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(13);
   pdf.setTextColor(...COLORS.white);
-  pdf.text(company.companyName || 'IMFEX', margin, 14);
+  pdf.text(company.companyName || 'IMFEX', srTextX, 14);
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(8);
   pdf.setTextColor(...COLORS.slate300);
-  pdf.text(`${company.address} | ${company.phone} | ${company.email}`, margin, 21);
+  pdf.text(`${company.address} | ${company.phone} | ${company.email}`, srTextX, 21);
 
   pdf.setFont(fontName, 'bold');
   pdf.setFontSize(11);

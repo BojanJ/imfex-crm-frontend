@@ -77,7 +77,7 @@ export const PrintableSalesInvoice: React.FC<PrintableInvoiceProps> = ({ invoice
           {/* Header */}
           <div className="flex justify-between items-start gap-6">
             <div className="flex items-start gap-4">
-              <ImfexLogoMark className="w-16 h-auto shrink-0" />
+              <ImfexLogoMark variant="dark" className="h-[74px] w-auto shrink-0" />
               <div className="pt-1 space-y-0.5">
                 <h1 className="text-xl font-black tracking-wide text-[#0b1329] uppercase leading-tight">
                   {company.companyName}
@@ -340,7 +340,7 @@ export const PrintableDispatchNote: React.FC<PrintableDispatchProps> = ({ dispat
           {/* Header */}
           <div className="flex justify-between items-start gap-6">
             <div className="flex items-start gap-4">
-              <ImfexLogoMark className="w-16 h-auto shrink-0" />
+              <ImfexLogoMark variant="dark" className="h-[74px] w-auto shrink-0" />
               <div className="pt-1 space-y-0.5">
                 <h1 className="text-xl font-black tracking-wide text-[#0b1329] uppercase leading-tight">
                   {company.companyName}

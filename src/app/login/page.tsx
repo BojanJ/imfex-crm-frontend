@@ -6,6 +6,7 @@ import { useI18n, Locale } from '@/lib/i18n-context';
 import { useTheme } from '@/lib/theme-context';
 import { imfexStore } from '@/lib/store';
 import { getApiUrl } from '@/lib/api';
+import { ImfexLogoMark } from '@/components/pdf/imfex-logo-mark';
 import {
   Lock,
   Mail,
@@ -113,9 +114,7 @@ export default function LoginPage() {
       <div className="max-w-sm w-full space-y-6 relative z-10">
         {/* Minimal Brand Header */}
         <div className="text-center space-y-2.5">
-          <div className="inline-flex items-center justify-center bg-primary text-primary-foreground px-3 py-1 rounded-lg font-bold text-xs tracking-wider">
-            IMFEX
-          </div>
+          <ImfexLogoMark variant="auto" className="h-20 w-auto mx-auto" />
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             {t('login.title')}
           </h1>

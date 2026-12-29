@@ -6,6 +6,7 @@ import {
   generateSalesInvoiceVectorPdf,
   generateDispatchNoteVectorPdf,
   registerPdfFontLoader,
+  registerPdfLogoLoader,
 } from '../pdf-generator';
 import type { CompanySettings, DispatchNote, Offer, Product, SalesInvoice } from '@/types';
 
@@ -91,30 +92,34 @@ const sampleOffer: Offer = {
 describe('Vector PDF Generators (IMP-03)', () => {
   beforeAll(() => {
     const fontsDir = path.resolve(import.meta.dirname, '../../../public/fonts');
+    const imagesDir = path.resolve(import.meta.dirname, '../../../public/images');
     registerPdfFontLoader(async () => ({
       regular: fs.readFileSync(path.join(fontsDir, 'DejaVuSans.ttf')).toString('base64'),
       bold: fs.readFileSync(path.join(fontsDir, 'DejaVuSans-Bold.ttf')).toString('base64'),
+    }));
+    registerPdfLogoLoader(async () => ({
+      dark: `data:image/png;base64,${fs.readFileSync(path.join(imagesDir, 'imfex-logo-dark.png')).toString('base64')}`,
+      light: `data:image/png;base64,${fs.readFileSync(path.join(imagesDir, 'imfex-logo-light.png')).toString('base64')}`,
     }));
   });
 
   afterAll(() => {
     registerPdfFontLoader(null);
+    registerPdfLogoLoader(null);
   });
 
-  it('generates a multi-page selectable vector Offer PDF with %PDF- magic bytes and embedded Cyrillic font', async () => {
+  it('generates a multi-page selectable vector Offer PDF with %PDF- magic bytes, embedded Cyrillic font, and official logo', async () => {
     const { pdf, pdfBase64 } = await generateOfferVectorPdf(sampleOffer, [sampleProduct], sampleCompany);
     const bytes = Buffer.from(pdfBase64, 'base64');
 
     expect(bytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(pdf.getNumberOfPages()).toBeGreaterThanOrEqual(3);
-    // Vector PDF with embedded compressed font must stay well under rasterized multi-MB screenshot sizes
     expect(bytes.length).toBeGreaterThan(10_000);
     expect(bytes.length).toBeLessThan(1_500_000);
 
-    // Ensure embedded TrueType/CID font (DejaVuSans) is declared in PDF dictionary (selectable vector text, not JPEG raster)
     const pdfLatin1 = bytes.toString('latin1');
     expect(pdfLatin1).toContain('DejaVuSans');
-    expect(pdfLatin1).not.toContain('/Subtype /Image');
+    expect(pdfLatin1).toContain('/Subtype /Image');
   });
 
   it('generates a selectable vector Sales Invoice PDF with advance deduction breakdown', async () => {
@@ -156,7 +161,7 @@ describe('Vector PDF Generators (IMP-03)', () => {
     expect(pdf.getNumberOfPages()).toBe(1);
     const pdfLatin1 = bytes.toString('latin1');
     expect(pdfLatin1).toContain('DejaVuSans');
-    expect(pdfLatin1).not.toContain('/Subtype /Image');
+    expect(pdfLatin1).toContain('/Subtype /Image');
   });
 
   it('generates a selectable vector Advance Invoice PDF (Авансна фактура v3)', async () => {
@@ -200,7 +205,7 @@ describe('Vector PDF Generators (IMP-03)', () => {
     expect(pdf.getNumberOfPages()).toBe(1);
     const pdfLatin1 = bytes.toString('latin1');
     expect(pdfLatin1).toContain('DejaVuSans');
-    expect(pdfLatin1).not.toContain('/Subtype /Image');
+    expect(pdfLatin1).toContain('/Subtype /Image');
   });
 
   it('generates a selectable vector Proforma Invoice PDF (v3 style)', async () => {
@@ -241,7 +246,7 @@ describe('Vector PDF Generators (IMP-03)', () => {
     expect(pdf.getNumberOfPages()).toBe(1);
     const pdfLatin1 = bytes.toString('latin1');
     expect(pdfLatin1).toContain('DejaVuSans');
-    expect(pdfLatin1).not.toContain('/Subtype /Image');
+    expect(pdfLatin1).toContain('/Subtype /Image');
   });
 
   it('generates a selectable vector Dispatch Note PDF', async () => {
@@ -275,6 +280,6 @@ describe('Vector PDF Generators (IMP-03)', () => {
     expect(pdf.getNumberOfPages()).toBe(1);
     const pdfLatin1 = bytes.toString('latin1');
     expect(pdfLatin1).toContain('DejaVuSans');
-    expect(pdfLatin1).not.toContain('/Subtype /Image');
+    expect(pdfLatin1).toContain('/Subtype /Image');
   });
 });
