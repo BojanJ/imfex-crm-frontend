@@ -159,6 +159,91 @@ describe('Vector PDF Generators (IMP-03)', () => {
     expect(pdfLatin1).not.toContain('/Subtype /Image');
   });
 
+  it('generates a selectable vector Advance Invoice PDF (Авансна фактура v3)', async () => {
+    const advanceInvoice: SalesInvoice = {
+      id: 'sinv-adv-1',
+      invoiceNumber: 'AVN-2026-0001',
+      externalAccountingNumber: '12345',
+      invoiceType: 'ADVANCE',
+      status: 'ISSUED',
+      customerId: 'cust-1',
+      customer: sampleOffer.customer,
+      issueDate: '2026-12-22',
+      dueDate: '2026-12-30',
+      taxRate: 18,
+      discountRate: 0,
+      discountAmount: 0,
+      subtotal: 16912.5,
+      taxAmount: 3044.25,
+      grossTotalAmount: 19956.75,
+      advanceDeductedAmount: 0,
+      totalAmount: 19956.75,
+      paidAmount: 0,
+      notes: 'Уплата по број на авансна фактура БР.12345',
+      items: [
+        {
+          id: 'ai-1',
+          title: 'Авансна уплата по Проект PRJ-2026-0002',
+          description: 'Аванс за испорака и монтажа согласно понуда OFF-2026-0002',
+          quantity: 1,
+          unitPrice: 16912.5,
+          totalPrice: 16912.5,
+        },
+      ],
+      createdAt: '2026-12-22T10:00:00.000Z',
+    };
+
+    const { pdf, pdfBase64 } = await generateSalesInvoiceVectorPdf(advanceInvoice, sampleCompany, 'PRJ-2026-0002');
+    const bytes = Buffer.from(pdfBase64, 'base64');
+
+    expect(bytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(pdf.getNumberOfPages()).toBe(1);
+    const pdfLatin1 = bytes.toString('latin1');
+    expect(pdfLatin1).toContain('DejaVuSans');
+    expect(pdfLatin1).not.toContain('/Subtype /Image');
+  });
+
+  it('generates a selectable vector Proforma Invoice PDF (v3 style)', async () => {
+    const proforma: SalesInvoice = {
+      id: 'sinv-pro-1',
+      invoiceNumber: 'PRO-2026-0001',
+      invoiceType: 'PROFORMA',
+      status: 'ISSUED',
+      customerId: 'cust-1',
+      customer: sampleOffer.customer,
+      issueDate: '2026-12-22',
+      dueDate: '2026-12-30',
+      taxRate: 18,
+      discountRate: 0,
+      discountAmount: 0,
+      subtotal: 10000,
+      taxAmount: 1800,
+      grossTotalAmount: 11800,
+      advanceDeductedAmount: 0,
+      totalAmount: 11800,
+      paidAmount: 0,
+      items: [
+        {
+          id: 'pi-1',
+          title: 'Секциона Врата - ISO-40 Премиум',
+          quantity: 1,
+          unitPrice: 10000,
+          totalPrice: 10000,
+        },
+      ],
+      createdAt: '2026-12-22T10:00:00.000Z',
+    };
+
+    const { pdf, pdfBase64 } = await generateSalesInvoiceVectorPdf(proforma, sampleCompany, 'PRJ-2026-0003');
+    const bytes = Buffer.from(pdfBase64, 'base64');
+
+    expect(bytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(pdf.getNumberOfPages()).toBe(1);
+    const pdfLatin1 = bytes.toString('latin1');
+    expect(pdfLatin1).toContain('DejaVuSans');
+    expect(pdfLatin1).not.toContain('/Subtype /Image');
+  });
+
   it('generates a selectable vector Dispatch Note PDF', async () => {
     const dispatch: DispatchNote = {
       id: 'disp-1',

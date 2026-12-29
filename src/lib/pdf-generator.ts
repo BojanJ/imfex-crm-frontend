@@ -131,7 +131,111 @@ const COLORS = {
   amber700: [180, 83, 9] as [number, number, number],
   rose600: [225, 29, 72] as [number, number, number],
   white: [255, 255, 255] as [number, number, number],
+  cardBg: [244, 247, 251] as [number, number, number],
+  cardBorder: [219, 226, 234] as [number, number, number],
+  rowAlt: [248, 250, 252] as [number, number, number],
+  logoGray: [184, 188, 194] as [number, number, number],
+  sigLine: [180, 190, 204] as [number, number, number],
 };
+
+/**
+ * Draws the IMFEX GROUP vertical "iF" logo mark using pure vector rectangles and text
+ * so generated PDFs stay 100% vector (crisp at any zoom, zero raster images).
+ */
+function drawImfexLogoMark(
+  pdf: jsPDF,
+  fontName: string,
+  x: number,
+  y: number,
+  widthMm: number = 18
+): void {
+  const s = widthMm / 100;
+  // Gray "F" segments
+  pdf.setFillColor(...COLORS.logoGray);
+  pdf.rect(x + 33 * s, y + 4 * s, 52 * s, 15 * s, 'F');
+  pdf.rect(x + 33 * s, y + 25 * s, 38 * s, 14 * s, 'F');
+  pdf.rect(x + 33 * s, y + 45 * s, 16 * s, 40 * s, 'F');
+
+  // Navy "i" segments
+  pdf.setFillColor(...COLORS.navy);
+  pdf.rect(x + 15 * s, y + 13 * s, 14 * s, 14 * s, 'F');
+  pdf.rect(x + 15 * s, y + 33 * s, 14 * s, 52 * s, 'F');
+
+  // Wordmark: IMFEX
+  pdf.setFont(fontName, 'bold');
+  pdf.setFontSize(widthMm * 0.62);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text('IMFEX', x + 50 * s, y + 106 * s, { align: 'center' });
+
+  // Sub-label: — GROUP —
+  pdf.setDrawColor(...COLORS.slate300);
+  pdf.setLineWidth(0.25);
+  pdf.line(x + 14 * s, y + 115 * s, x + 28 * s, y + 115 * s);
+  pdf.line(x + 72 * s, y + 115 * s, x + 86 * s, y + 115 * s);
+  pdf.setFont(fontName, 'normal');
+  pdf.setFontSize(widthMm * 0.24);
+  pdf.setTextColor(...COLORS.slate500);
+  pdf.text('GROUP', x + 50 * s, y + 117.5 * s, { align: 'center' });
+}
+
+function drawV3PreparedByRow(
+  pdf: jsPDF,
+  fontName: string,
+  margin: number,
+  contentWidth: number,
+  y: number
+): number {
+  pdf.setFont(fontName, 'bold');
+  pdf.setFontSize(9);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text('Изработил', margin, y);
+
+  pdf.setFont(fontName, 'normal');
+  pdf.setFontSize(8);
+  pdf.setTextColor(...COLORS.slate500);
+  const nameLabelX = margin + 22;
+  pdf.text('Име и презиме', nameLabelX, y);
+  pdf.setDrawColor(...COLORS.sigLine);
+  pdf.setLineWidth(0.35);
+  pdf.line(nameLabelX + 24, y + 0.5, margin + 108, y + 0.5);
+
+  const posLabelX = margin + 115;
+  pdf.text('Позиција', posLabelX, y);
+  pdf.line(posLabelX + 16, y + 0.5, margin + contentWidth, y + 0.5);
+
+  return y + 12;
+}
+
+function drawV3ThreeColumnSignatures(
+  pdf: jsPDF,
+  fontName: string,
+  margin: number,
+  contentWidth: number,
+  y: number
+): void {
+  const gap = 10;
+  const colW = (contentWidth - gap * 2) / 3;
+  const labels = ['Примил', 'Издал', 'Овластено лице за потпис'];
+
+  labels.forEach((label, idx) => {
+    const cx = margin + idx * (colW + gap);
+    pdf.setFont(fontName, 'bold');
+    pdf.setFontSize(8.8);
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(label, cx, y);
+
+    pdf.setDrawColor(...COLORS.sigLine);
+    pdf.setLineWidth(0.35);
+    pdf.line(cx, y + 11, cx + colW, y + 11);
+    pdf.setFont(fontName, 'normal');
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(...COLORS.slate500);
+    pdf.text('Име и презиме', cx, y + 15);
+
+    pdf.line(cx, y + 25, cx + colW, y + 25);
+    pdf.text('Потпис', cx, y + 29);
+  });
+}
 
 function drawRunningHeader(
   pdf: jsPDF,
@@ -829,7 +933,8 @@ export async function generateOfferVectorPdf(
 }
 
 /**
- * Generates a true vector, selectable-text Sales Invoice (Proforma / Advance / Final) PDF.
+ * Generates a true vector, selectable-text Sales Invoice (Proforma / Advance / Final / Credit Note) PDF
+ * matching the IMFEX v3 templates in MKD.
  */
 export async function generateSalesInvoiceVectorPdf(
   invoice: SalesInvoice,
@@ -844,19 +949,26 @@ export async function generateSalesInvoiceVectorPdf(
   const contentWidth = pageWidth - margin * 2;
   const maxBodyY = pageHeight - 24;
 
-  const typeTitle =
-    invoice.invoiceType === 'PROFORMA'
-      ? 'ПРО-ФАКТУРА'
-      : invoice.invoiceType === 'ADVANCE'
-      ? 'АВАНСНА ФАКТУРА'
-      : 'ФАКТУРА';
+  const isAdvance = invoice.invoiceType === 'ADVANCE';
+  const isFinal = invoice.invoiceType === 'FINAL';
+  const isProforma = invoice.invoiceType === 'PROFORMA';
+  const isCreditNote = invoice.invoiceType === 'CREDIT_NOTE';
 
-  const typeSubtitle =
-    invoice.invoiceType === 'PROFORMA'
-      ? 'Документ за уплата по понуда (не претставува даночна фактура)'
-      : invoice.invoiceType === 'ADVANCE'
-      ? 'Даночен документ за примен аванс со пресметан ДДВ'
-      : 'Конечна даночна фактура за испорачани добра и услуги';
+  const typeTitle = isProforma
+    ? 'ПРО-ФАКТУРА'
+    : isAdvance
+    ? 'АВАНСНА ФАКТУРА'
+    : isCreditNote
+    ? 'КНИЖНО ОДОБРЕНИЕ'
+    : 'ФАКТУРА-ИСПРАТНИЦА';
+
+  const typeSubtitle = isProforma
+    ? 'Документ за уплата по понуда (не претставува даночна фактура)'
+    : isAdvance
+    ? 'Даночен документ за примен аванс со пресметан ДДВ'
+    : isCreditNote
+    ? 'Документ за корекција на даночна фактура'
+    : 'Конечна даночна фактура';
 
   const customerName = invoice.customer?.companyName || invoice.customer?.name || invoice.customerName || 'Клиент';
   const customerTaxId = invoice.customer?.taxId || '—';
@@ -872,111 +984,128 @@ export async function generateSalesInvoiceVectorPdf(
       ? Math.round((invoice.totalAmount - netPayable) * 100) / 100
       : invoice.taxAmount;
 
-  let y = 14;
+  let y = 13;
 
-  // Header
-  pdf.setFillColor(...COLORS.navy);
-  pdf.roundedRect(margin, y, 10, 10, 2, 2, 'F');
-  pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(10);
-  pdf.setTextColor(...COLORS.white);
-  pdf.text('iF', margin + 5, y + 6.7, { align: 'center' });
+  // Brand Vector Logo Mark
+  drawImfexLogoMark(pdf, fontName, margin, y, 17);
 
+  // Company Header (Left)
+  const infoX = margin + 21;
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(11.5);
-  pdf.setTextColor(...COLORS.slate900);
-  pdf.text(company.companyName.toUpperCase(), margin + 13, y + 4.5, { maxWidth: 108 });
+  pdf.setFontSize(12.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(company.companyName.toUpperCase(), infoX, y + 6.5, { maxWidth: 102 });
 
   pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(8);
   pdf.setTextColor(...COLORS.slate500);
-  pdf.text(company.address || '', margin + 13, y + 9.5);
+  pdf.text(company.address || '', infoX, y + 11.5, { maxWidth: 102 });
   pdf.text(
     `ЕДБ: ${company.taxId || '—'}${company.bankAccount ? `  |  Жиро: ${company.bankAccount}` : ''}`,
-    margin + 13,
-    y + 13.8
+    infoX,
+    y + 15.8,
+    { maxWidth: 102 }
   );
-  pdf.text(`Е-пошта: ${company.email || '—'}  |  Тел: ${company.phone || '—'}`, margin + 13, y + 18);
+  pdf.text(`Е-пошта: ${company.email || '—'}  |  Тел: ${company.phone || '—'}`, infoX, y + 20, { maxWidth: 102 });
 
   // Right Document Badge & Meta
+  const badgeW = isFinal ? 52 : isCreditNote ? 54 : 46;
   pdf.setFillColor(...COLORS.navy);
-  pdf.roundedRect(pageWidth - margin - 48, y, 48, 8, 2, 2, 'F');
+  pdf.roundedRect(pageWidth - margin - badgeW, y + 1, badgeW, 8.5, 2.5, 2.5, 'F');
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(8.5);
+  pdf.setFontSize(8.2);
   pdf.setTextColor(...COLORS.white);
-  pdf.text(typeTitle, pageWidth - margin - 24, y + 5.4, { align: 'center' });
+  pdf.text(typeTitle, pageWidth - margin - badgeW / 2, y + 6.5, { align: 'center' });
 
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(12);
-  pdf.setTextColor(...COLORS.slate900);
-  pdf.text(invoice.invoiceNumber, pageWidth - margin, y + 13.5, { align: 'right' });
+  pdf.setFontSize(12.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(invoice.invoiceNumber, pageWidth - margin, y + 15, { align: 'right' });
 
   pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(7.8);
+  pdf.setFontSize(8);
   pdf.setTextColor(...COLORS.slate500);
-  let metaY = y + 18;
-  if (invoice.externalAccountingNumber) {
-    pdf.text(`Сметководствен бр: ${invoice.externalAccountingNumber}`, pageWidth - margin, metaY, { align: 'right' });
-    metaY += 4;
-  }
+  let metaY = y + 19.8;
   pdf.text(`Датум: ${formatDate(invoice.issueDate)}`, pageWidth - margin, metaY, { align: 'right' });
   if (invoice.dueDate) {
     metaY += 4;
     pdf.text(`Рок на плаќање: ${formatDate(invoice.dueDate)}`, pageWidth - margin, metaY, { align: 'right' });
   }
 
-  y = Math.max(y + 24, metaY + 5);
-  pdf.setDrawColor(...COLORS.slate900);
-  pdf.setLineWidth(0.5);
-  pdf.line(margin, y, pageWidth - margin, y);
-  y += 5;
+  y = Math.max(y + 26, metaY + 6);
 
-  // Subtitle Banner
-  pdf.setFillColor(...COLORS.slate100);
-  pdf.setDrawColor(...COLORS.slate200);
-  pdf.setLineWidth(0.2);
-  pdf.roundedRect(margin, y, contentWidth, 8, 1.5, 1.5, 'FD');
+  // Soft Subtitle Banner Strip (3-column: Subtitle | #AccountingRef | Project)
+  pdf.setFillColor(...COLORS.cardBg);
+  pdf.roundedRect(margin, y, contentWidth, 9, 2, 2, 'F');
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(7.8);
-  pdf.setTextColor(...COLORS.slate700);
-  pdf.text(typeSubtitle, margin + 3.5, y + 5.2);
-  if (projectNumber) {
-    pdf.text(`Проект: ${projectNumber}`, pageWidth - margin - 3.5, y + 5.2, { align: 'right' });
+  pdf.setFontSize(8);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(typeSubtitle, margin + 4, y + 5.7);
+
+  if (invoice.externalAccountingNumber) {
+    const accLabel = invoice.externalAccountingNumber.startsWith('#')
+      ? invoice.externalAccountingNumber
+      : `#${invoice.externalAccountingNumber}`;
+    pdf.setFont(fontName, 'bold');
+    pdf.setFontSize(9.5);
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(accLabel, margin + contentWidth * 0.62, y + 5.8, { align: 'center' });
   }
-  y += 12;
 
-  // Recipient & Document Details Cards
+  if (projectNumber) {
+    pdf.setFont(fontName, 'bold');
+    pdf.setFontSize(8);
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(`Проект: ${projectNumber}`, pageWidth - margin - 4, y + 5.7, { align: 'right' });
+  }
+  y += 13;
+
+  // Recipient & Document Details Rounded Cards (dynamic height if address wraps)
   const colW = (contentWidth - 6) / 2;
-  pdf.setFillColor(...COLORS.slate50);
-  pdf.setDrawColor(...COLORS.slate200);
-  pdf.roundedRect(margin, y, colW, 27, 2, 2, 'FD');
-  pdf.roundedRect(margin + colW + 6, y, colW, 27, 2, 2, 'FD');
+  const addrLines = pdf.splitTextToSize(`Адреса: ${customerAddress}`, colW - 9);
+  const leftCardNeededH = 18 + addrLines.length * 4.2 + 5;
+  const rightCardNeededH = invoice.linkedAdvanceInvoiceNumber ? 31 : 27;
+  const cardH = Math.max(leftCardNeededH, rightCardNeededH);
+
+  pdf.setFillColor(...COLORS.white);
+  pdf.setDrawColor(...COLORS.cardBorder);
+  pdf.setLineWidth(0.3);
+  pdf.roundedRect(margin, y, colW, cardH, 2.5, 2.5, 'FD');
+  pdf.roundedRect(margin + colW + 6, y, colW, cardH, 2.5, 2.5, 'FD');
 
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(7);
-  pdf.setTextColor(...COLORS.blue600);
-  pdf.text('КУПУВАЧ / КЛИЕНТ', margin + 4, y + 5.5);
+  pdf.setFontSize(7.2);
+  pdf.setTextColor(...COLORS.slate500);
+  pdf.text('КУПУВАЧ / КЛИЕНТ', margin + 4.5, y + 6);
 
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(9.5);
-  pdf.setTextColor(...COLORS.slate900);
-  pdf.text(customerName, margin + 4, y + 11, { maxWidth: colW - 8 });
+  pdf.setFontSize(10.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(customerName, margin + 4.5, y + 11.8, { maxWidth: colW - 9 });
 
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(7.8);
   pdf.setTextColor(...COLORS.slate700);
-  pdf.text(`Адреса: ${customerAddress}`, margin + 4, y + 16, { maxWidth: colW - 8 });
-  pdf.text(`ЕДБ: ${customerTaxId}   |   Тел: ${customerPhone}`, margin + 4, y + 21, { maxWidth: colW - 8 });
+  pdf.text(addrLines, margin + 4.5, y + 17);
+  pdf.text(`ЕДБ: ${customerTaxId}   |   Тел: ${customerPhone}`, margin + 4.5, y + 17 + addrLines.length * 4.2 + 0.8, {
+    maxWidth: colW - 9,
+  });
 
-  const rx = margin + colW + 10;
-  const rEdge = pageWidth - margin - 4;
+  const rx = margin + colW + 10.5;
+  const rEdge = pageWidth - margin - 4.5;
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(7);
+  pdf.setFontSize(7.2);
   pdf.setTextColor(...COLORS.slate500);
-  pdf.text('ДЕТАЛИ ЗА ДОКУМЕНТОТ', rx, y + 5.5);
+  pdf.text('ДЕТАЛИ ЗА ДОКУМЕНТОТ', rx, y + 6);
 
   const statusText =
-    invoice.status === 'PAID' ? 'ПЛАТЕНО' : invoice.status === 'PARTIAL_PAID' ? 'ДЕЛУМНО ПЛАТЕНО' : 'ЗА НАПЛАТА';
+    invoice.status === 'PAID'
+      ? 'ПЛАТЕНО'
+      : invoice.status === 'PARTIAL_PAID'
+      ? 'ДЕЛУМНО ПЛАТЕНО'
+      : invoice.status === 'CANCELLED'
+      ? 'СТОРНИРАНО'
+      : 'ЗА НАПЛАТА';
   const detailRows: [string, string][] = [
     ['Тип на документ:', typeTitle],
     ['Статус на наплата:', statusText],
@@ -986,38 +1115,42 @@ export async function generateSalesInvoiceVectorPdf(
     detailRows.push(['Поврзана авансна:', invoice.linkedAdvanceInvoiceNumber]);
   }
   detailRows.forEach(([k, v], i) => {
-    const ry = y + 11 + i * 4.5;
+    const ry = y + 11.8 + i * 5;
     pdf.setFont(fontName, 'normal');
-    pdf.setFontSize(7.8);
+    pdf.setFontSize(8);
     pdf.setTextColor(...COLORS.slate500);
     pdf.text(k, rx, ry);
     pdf.setFont(fontName, 'bold');
-    pdf.setTextColor(...COLORS.slate900);
+    pdf.setTextColor(...COLORS.navy);
     pdf.text(v, rEdge, ry, { align: 'right' });
   });
-  y += 33;
+  y += cardH + 6.5;
 
-  // Items Table
+  // Items Table (v3 rounded dark navy header bar + hairline row dividers)
+  const itemColHeader = isFinal ? 'ПРОИЗВОДИ' : 'ОПИС';
+  const colQtyX = margin + contentWidth - 69;
+  const colUnitX = margin + contentWidth - 34;
+  const colTotalX = margin + contentWidth - 4;
   const drawInvTableHeader = () => {
     pdf.setFillColor(...COLORS.navy);
-    pdf.rect(margin, y, contentWidth, 8.5, 'F');
+    pdf.roundedRect(margin, y, contentWidth, 9, 1.5, 1.5, 'F');
     pdf.setFont(fontName, 'bold');
-    pdf.setFontSize(7.5);
+    pdf.setFontSize(7.4);
     pdf.setTextColor(...COLORS.white);
-    pdf.text('#', margin + 4, y + 5.6, { align: 'center' });
-    pdf.text('НАЗИВ НА ДОБРО / УСЛУГА', margin + 10, y + 5.6);
-    pdf.text('КОЛ.', margin + contentWidth - 54, y + 5.6, { align: 'center' });
-    pdf.text('ЦЕНА (МКД)', margin + contentWidth - 28, y + 5.6, { align: 'right' });
-    pdf.text('ВКУПНО (МКД)', margin + contentWidth - 3, y + 5.6, { align: 'right' });
-    y += 8.5;
+    pdf.text('#', margin + 4.5, y + 5.8, { align: 'center' });
+    pdf.text(itemColHeader, margin + 10.5, y + 5.8);
+    pdf.text('КОЛ.', colQtyX, y + 5.8, { align: 'center' });
+    pdf.text('ЕД. ЦЕНА (МКД)', colUnitX, y + 5.8, { align: 'right' });
+    pdf.text('ВКУПНО (МКД)', colTotalX, y + 5.8, { align: 'right' });
+    y += 9.5;
   };
   drawInvTableHeader();
 
   for (let idx = 0; idx < (invoice.items || []).length; idx++) {
     const item = invoice.items[idx];
-    const titleLines = pdf.splitTextToSize(item.title || 'Ставка', contentWidth - 76);
-    const descLines = item.description ? pdf.splitTextToSize(item.description, contentWidth - 76) : [];
-    const rowH = Math.max(9, titleLines.length * 4 + descLines.length * 3.4 + 4);
+    const titleLines = pdf.splitTextToSize(item.title || 'Ставка', contentWidth - 92);
+    const descLines = item.description ? pdf.splitTextToSize(item.description, contentWidth - 92) : [];
+    const rowH = Math.max(9.5, titleLines.length * 4 + descLines.length * 3.4 + 4.5);
 
     if (y + rowH > maxBodyY) {
       pdf.addPage();
@@ -1026,51 +1159,51 @@ export async function generateSalesInvoiceVectorPdf(
     }
 
     if (idx % 2 === 1) {
-      pdf.setFillColor(...COLORS.slate50);
+      pdf.setFillColor(...COLORS.rowAlt);
       pdf.rect(margin, y, contentWidth, rowH, 'F');
     }
     pdf.setDrawColor(...COLORS.slate200);
     pdf.setLineWidth(0.2);
-    pdf.rect(margin, y, contentWidth, rowH, 'S');
+    pdf.line(margin, y + rowH, margin + contentWidth, y + rowH);
 
     pdf.setFont(fontName, 'bold');
-    pdf.setFontSize(8);
+    pdf.setFontSize(8.2);
     pdf.setTextColor(...COLORS.slate500);
-    pdf.text(String(idx + 1), margin + 4, y + 5, { align: 'center' });
+    pdf.text(String(idx + 1), margin + 4.5, y + 5.4, { align: 'center' });
 
     pdf.setFont(fontName, 'bold');
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(...COLORS.slate900);
-    pdf.text(titleLines, margin + 10, y + 5);
+    pdf.setFontSize(8.6);
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(titleLines, margin + 10.5, y + 5.4);
     if (descLines.length > 0) {
       pdf.setFont(fontName, 'normal');
       pdf.setFontSize(7.2);
       pdf.setTextColor(...COLORS.slate500);
-      pdf.text(descLines, margin + 10, y + 5 + titleLines.length * 4);
+      pdf.text(descLines, margin + 10.5, y + 5.4 + titleLines.length * 4);
     }
 
     pdf.setFont(fontName, 'bold');
     pdf.setFontSize(8.5);
-    pdf.setTextColor(...COLORS.slate900);
-    pdf.text(String(item.quantity), margin + contentWidth - 54, y + 5, { align: 'center' });
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(String(item.quantity), colQtyX, y + 5.4, { align: 'center' });
     pdf.setFont(fontName, 'normal');
     pdf.setTextColor(...COLORS.slate700);
-    pdf.text(formatAmountBare(item.unitPrice), margin + contentWidth - 28, y + 5, { align: 'right' });
+    pdf.text(formatAmountBare(item.unitPrice), colUnitX, y + 5.4, { align: 'right' });
     pdf.setFont(fontName, 'bold');
-    pdf.setTextColor(...COLORS.slate900);
-    pdf.text(formatAmountBare(item.totalPrice), margin + contentWidth - 3, y + 5, { align: 'right' });
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(formatAmountBare(item.totalPrice), colTotalX, y + 5.4, { align: 'right' });
 
     y += rowH;
   }
 
-  y += 6;
-  if (y + 72 > maxBodyY) {
+  y += 6.5;
+  if (y + 52 > maxBodyY) {
     pdf.addPage();
     y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth);
   }
 
-  // Totals Card
-  const boxW = 92;
+  // Right-aligned Soft Totals Card
+  const boxW = 90;
   const boxX = pageWidth - margin - boxW;
   const summaryRows: { label: string; value: string; bold?: boolean; color?: [number, number, number] }[] = [
     { label: 'Меѓузбир (Основица):', value: formatCurrency(invoice.subtotal) },
@@ -1089,7 +1222,7 @@ export async function generateSalesInvoiceVectorPdf(
     bold: true,
   });
 
-  if (invoice.invoiceType === 'FINAL' && Number(invoice.advanceDeductedAmount || 0) > 0) {
+  if (isFinal && Number(invoice.advanceDeductedAmount || 0) > 0) {
     summaryRows.push({
       label: `Минус аванс (${invoice.linkedAdvanceInvoiceNumber || 'Аванс'}):`,
       value: `-${formatCurrency(invoice.advanceDeductedAmount)}`,
@@ -1100,85 +1233,102 @@ export async function generateSalesInvoiceVectorPdf(
     summaryRows.push({ label: `Преостанат ДДВ (${invoice.taxRate}%):`, value: formatCurrency(vatPayable) });
   }
 
-  const boxH = summaryRows.length * 5.6 + 6;
-  pdf.setFillColor(...COLORS.slate50);
-  pdf.setDrawColor(...COLORS.slate200);
-  pdf.roundedRect(boxX, y, boxW, boxH, 2, 2, 'FD');
+  const boxH = summaryRows.length * 5.8 + 6.5;
+  pdf.setFillColor(...COLORS.cardBg);
+  pdf.roundedRect(boxX, y, boxW, boxH, 2.5, 2.5, 'F');
 
   summaryRows.forEach((sr, i) => {
-    const sy = y + 5.5 + i * 5.6;
+    const sy = y + 6.2 + i * 5.8;
     pdf.setFont(fontName, sr.bold ? 'bold' : 'normal');
-    pdf.setFontSize(8);
-    pdf.setTextColor(...(sr.color || (sr.bold ? COLORS.slate900 : COLORS.slate700)));
-    pdf.text(sr.label, boxX + 4, sy);
-    pdf.text(sr.value, pageWidth - margin - 4, sy, { align: 'right' });
+    pdf.setFontSize(8.2);
+    pdf.setTextColor(...(sr.color || (sr.bold ? COLORS.navy : COLORS.slate700)));
+    pdf.text(sr.label, boxX + 5, sy);
+    pdf.text(sr.value, pageWidth - margin - 5, sy, { align: 'right' });
   });
-  y += boxH + 6;
+  y += boxH + 5.5;
 
-  // Grand Payable Banner
+  // Grand Payable Navy Banner (MKD everywhere)
   pdf.setFillColor(...COLORS.navy);
-  pdf.roundedRect(margin, y, contentWidth, 18, 3, 3, 'F');
+  pdf.roundedRect(margin, y, contentWidth, 15.5, 3, 3, 'F');
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(10);
+  pdf.setFontSize(9.8);
   pdf.setTextColor(...COLORS.white);
   pdf.text(
-    invoice.invoiceType === 'FINAL' && invoice.advanceDeductedAmount > 0
+    isFinal && invoice.advanceDeductedAmount > 0
       ? 'ОСТАТОК ЗА ДОПЛАТА ПО ФАКТУРА:'
       : 'ВКУПНО ЗА ПЛАЌАЊЕ:',
-    margin + 6,
-    y + 10.5
+    margin + 6.5,
+    y + 9.6
   );
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(15);
+  pdf.setFontSize(14.5);
   pdf.setTextColor(...COLORS.white);
-  pdf.text(formatCurrency(invoice.totalAmount), pageWidth - margin - 6, y + 11.5, { align: 'right' });
-  y += 24;
+  pdf.text(formatCurrency(invoice.totalAmount), pageWidth - margin - 6.5, y + 10.3, { align: 'right' });
+  y += 21;
 
+  // Note Card (optional)
   if (invoice.notes) {
-    const noteLines = pdf.splitTextToSize(invoice.notes, contentWidth - 8);
-    const noteH = noteLines.length * 4 + 8;
-    pdf.setFillColor(...COLORS.slate50);
-    pdf.setDrawColor(...COLORS.slate200);
-    pdf.roundedRect(margin, y, contentWidth, noteH, 2, 2, 'FD');
+    const noteLines = pdf.splitTextToSize(invoice.notes, contentWidth - 10);
+    const noteH = noteLines.length * 4.2 + 9.5;
+    pdf.setFillColor(...COLORS.cardBg);
+    pdf.roundedRect(margin, y, contentWidth, noteH, 2.5, 2.5, 'F');
     pdf.setFont(fontName, 'bold');
-    pdf.setFontSize(7);
-    pdf.setTextColor(...COLORS.slate700);
-    pdf.text('ЗАБЕЛЕШКА:', margin + 4, y + 4.8);
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text('ЗАБЕЛЕШКА:', margin + 5, y + 5.5);
     pdf.setFont(fontName, 'normal');
-    pdf.setFontSize(8);
-    pdf.text(noteLines, margin + 4, y + 9.2);
+    pdf.setFontSize(8.2);
+    pdf.setTextColor(...COLORS.slate700);
+    pdf.text(noteLines, margin + 5, y + 10.5);
     y += noteH + 6;
+  } else {
+    y += 4;
   }
 
-  // Dual Signatures near bottom
-  const sigY = Math.max(y + 14, pageHeight - 38);
-  if (sigY + 14 > pageHeight - 16) {
+  // Ensure bottom section (Изработил + Terms + 3-col signatures) fits cleanly
+  if (y + 66 > maxBodyY) {
     pdf.addPage();
+    y = drawRunningHeader(pdf, fontName, company.companyName, `${typeTitle} ${invoice.invoiceNumber}`, margin, pageWidth);
   }
-  const finalSigY = sigY + 14 > pageHeight - 16 ? 45 : sigY;
-  pdf.setDrawColor(...COLORS.slate500);
-  pdf.setLineWidth(0.3);
-  pdf.line(margin, finalSigY, margin + 74, finalSigY);
-  pdf.line(pageWidth - margin - 74, finalSigY, pageWidth - margin, finalSigY);
 
+  const bottomAnchor = Math.max(y, pageHeight - 86);
+  let by = drawV3PreparedByRow(pdf, fontName, margin, contentWidth, bottomAnchor);
+
+  // Legal Terms Section (v3 exact wording)
+  const dueDatePhrase = invoice.dueDate ? `Рок за плаќање е ${formatDate(invoice.dueDate)}. ` : '';
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(...COLORS.slate700);
-  pdf.text('Фактурирал / Овластено лице', margin + 37, finalSigY + 5, { align: 'center' });
-  pdf.text('Примил за купувачот', pageWidth - margin - 37, finalSigY + 5, { align: 'center' });
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(isAdvance ? 'УСЛОВИ ЗА ПЛАЌАЊЕ' : 'УСЛОВИ ЗА ПЛАЌАЊЕ И ПРИЕМ', margin, by);
+  by += 4.8;
+
+  const termsLine1 = `${dueDatePhrase}При задоцнување се должи законска казнена камата согласно со чл. 266 и 266-а од Законот за облигационите односи.`;
+  const termsLine2 = isAdvance
+    ? 'Со потписот се потврдува приемот на авансната фактура. Испораката се потврдува одделно.'
+    : isFinal
+    ? 'При приемот проверете ги количината и состојбата на производите. Видливите оштетувања и разликите во количината наведете ги на испратницата. Скриените недостатоци пријавете ги во законскиот рок.'
+    : 'Со потписот се потврдува приемот на документот.';
 
   pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(7);
-  pdf.setTextColor(...COLORS.slate500);
-  pdf.text(`${company.companyName} (Печат и потпис)`, margin + 37, finalSigY + 9.5, { align: 'center' });
-  pdf.text('Потпис на овластено лице', pageWidth - margin - 37, finalSigY + 9.5, { align: 'center' });
+  pdf.setFontSize(7.8);
+  pdf.setTextColor(...COLORS.slate700);
+  const t1Lines = pdf.splitTextToSize(termsLine1, contentWidth);
+  pdf.text(t1Lines, margin, by);
+  by += t1Lines.length * 3.8 + 1;
+  const t2Lines = pdf.splitTextToSize(termsLine2, contentWidth);
+  pdf.text(t2Lines, margin, by);
+
+  // 3-column signature block anchored near footer
+  const sigY = Math.max(by + t2Lines.length * 3.8 + 7, pageHeight - 46);
+  drawV3ThreeColumnSignatures(pdf, fontName, margin, contentWidth, sigY);
 
   addPageFooters(pdf, fontName, `${company.companyName} — Документ: ${invoice.invoiceNumber}`, false, margin);
   return finalizePdf(pdf, filename);
 }
 
 /**
- * Generates a true vector, selectable-text Dispatch Note (Испратница) PDF.
+ * Generates a true vector, selectable-text Dispatch Note (Испратница) PDF
+ * matching the IMFEX v3 template visual style.
  */
 export async function generateDispatchNoteVectorPdf(
   dispatch: DispatchNote,
@@ -1198,116 +1348,135 @@ export async function generateDispatchNoteVectorPdf(
     [dispatch.customer?.address, dispatch.customer?.city].filter(Boolean).join(', ') ||
     'Скопје';
 
-  let y = 14;
+  let y = 13;
 
-  // Header
+  // Brand Vector Logo Mark
+  drawImfexLogoMark(pdf, fontName, margin, y, 17);
+
+  // Company Header (Left)
+  const infoX = margin + 21;
+  pdf.setFont(fontName, 'bold');
+  pdf.setFontSize(12.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(company.companyName.toUpperCase(), infoX, y + 6.5, { maxWidth: 102 });
+
+  pdf.setFont(fontName, 'normal');
+  pdf.setFontSize(8);
+  pdf.setTextColor(...COLORS.slate500);
+  pdf.text(company.address || '', infoX, y + 11.5, { maxWidth: 102 });
+  pdf.text(
+    `ЕДБ: ${company.taxId || '—'}${company.bankAccount ? `  |  Жиро: ${company.bankAccount}` : ''}`,
+    infoX,
+    y + 15.8,
+    { maxWidth: 102 }
+  );
+  pdf.text(`Е-пошта: ${company.email || '—'}  |  Тел: ${company.phone || '—'}`, infoX, y + 20, { maxWidth: 102 });
+
+  // Right Document Badge & Meta
   pdf.setFillColor(...COLORS.navy);
-  pdf.roundedRect(margin, y, 10, 10, 2, 2, 'F');
+  pdf.roundedRect(pageWidth - margin - 42, y + 1, 42, 8.5, 2.5, 2.5, 'F');
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(10);
+  pdf.setFontSize(8.2);
   pdf.setTextColor(...COLORS.white);
-  pdf.text('iF', margin + 5, y + 6.7, { align: 'center' });
+  pdf.text('ИСПРАТНИЦА', pageWidth - margin - 21, y + 6.5, { align: 'center' });
 
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(11);
-  pdf.setTextColor(...COLORS.slate900);
-  pdf.text(`${company.companyName.toUpperCase()} — МАГАЦИН`, margin + 13, y + 4.5, { maxWidth: 112 });
+  pdf.setFontSize(12.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(dispatch.dispatchNumber, pageWidth - margin, y + 15, { align: 'right' });
 
   pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(8);
   pdf.setTextColor(...COLORS.slate500);
-  pdf.text('ДОКУМЕНТ ЗА ФИЗИЧКИ ИЗЛЕЗ И ИСПОРАКА НА СТОКА', margin + 13, y + 9.8);
+  pdf.text(`Датум на испорака: ${formatDate(dispatch.issueDate)}`, pageWidth - margin, y + 19.8, { align: 'right' });
 
-  pdf.setFillColor(...COLORS.emerald700);
-  pdf.roundedRect(pageWidth - margin - 42, y, 42, 8, 2, 2, 'F');
+  y += 26;
+
+  // Soft Subtitle Banner Strip
+  pdf.setFillColor(...COLORS.cardBg);
+  pdf.roundedRect(margin, y, contentWidth, 9, 2, 2, 'F');
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(8.5);
-  pdf.setTextColor(...COLORS.white);
-  pdf.text('ИСПРАТНИЦА', pageWidth - margin - 21, y + 5.4, { align: 'center' });
+  pdf.setFontSize(8);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text('Документ за физички излез и испорака на стока', margin + 4, y + 5.7);
+  if (dispatch.projectId) {
+    pdf.text(`Магацински документ`, pageWidth - margin - 4, y + 5.7, { align: 'right' });
+  }
+  y += 13;
 
-  pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(11.5);
-  pdf.setTextColor(...COLORS.slate900);
-  pdf.text(dispatch.dispatchNumber, pageWidth - margin, y + 13.5, { align: 'right' });
-
-  pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(7.8);
-  pdf.setTextColor(...COLORS.slate500);
-  pdf.text(`Датум на испорака: ${formatDate(dispatch.issueDate)}`, pageWidth - margin, y + 18, { align: 'right' });
-
-  y += 23;
-  pdf.setDrawColor(...COLORS.slate900);
-  pdf.setLineWidth(0.5);
-  pdf.line(margin, y, pageWidth - margin, y);
-  y += 6;
-
-  // Cards
+  // Rounded Info Cards (dynamic height if address wraps)
   const colW = (contentWidth - 6) / 2;
-  pdf.setFillColor(...COLORS.slate50);
-  pdf.setDrawColor(...COLORS.slate200);
-  pdf.roundedRect(margin, y, colW, 26, 2, 2, 'FD');
-  pdf.roundedRect(margin + colW + 6, y, colW, 26, 2, 2, 'FD');
+  const dispAddrLines = pdf.splitTextToSize(`Адреса: ${deliveryAddr}`, colW - 9);
+  const dispCardH = Math.max(27, 18 + dispAddrLines.length * 4.2 + 5);
+
+  pdf.setFillColor(...COLORS.white);
+  pdf.setDrawColor(...COLORS.cardBorder);
+  pdf.setLineWidth(0.3);
+  pdf.roundedRect(margin, y, colW, dispCardH, 2.5, 2.5, 'FD');
+  pdf.roundedRect(margin + colW + 6, y, colW, dispCardH, 2.5, 2.5, 'FD');
 
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(7);
-  pdf.setTextColor(...COLORS.emerald700);
-  pdf.text('ПРИМАЧ НА СТОКАТА', margin + 4, y + 5.5);
+  pdf.setFontSize(7.2);
+  pdf.setTextColor(...COLORS.slate500);
+  pdf.text('ПРИМАЧ НА СТОКАТА', margin + 4.5, y + 6);
 
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(9.5);
-  pdf.setTextColor(...COLORS.slate900);
-  pdf.text(customerName, margin + 4, y + 11, { maxWidth: colW - 8 });
+  pdf.setFontSize(10.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text(customerName, margin + 4.5, y + 11.8, { maxWidth: colW - 9 });
 
   pdf.setFont(fontName, 'normal');
   pdf.setFontSize(7.8);
   pdf.setTextColor(...COLORS.slate700);
-  pdf.text(`Адреса: ${deliveryAddr}`, margin + 4, y + 16, { maxWidth: colW - 8 });
-  pdf.text(`Контакт тел: ${dispatch.customer?.phone || '—'}`, margin + 4, y + 21, { maxWidth: colW - 8 });
+  pdf.text(dispAddrLines, margin + 4.5, y + 17);
+  pdf.text(`Тел: ${dispatch.customer?.phone || '—'}`, margin + 4.5, y + 17 + dispAddrLines.length * 4.2 + 0.8, {
+    maxWidth: colW - 9,
+  });
 
-  const rx = margin + colW + 10;
-  const rEdge = pageWidth - margin - 4;
+  const rx = margin + colW + 10.5;
+  const rEdge = pageWidth - margin - 4.5;
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(7);
+  pdf.setFontSize(7.2);
   pdf.setTextColor(...COLORS.slate500);
-  pdf.text('МАГАЦИНСКА ЕВИДЕНЦИЈА', rx, y + 5.5);
+  pdf.text('ДЕТАЛИ ЗА ДОКУМЕНТОТ', rx, y + 6);
 
   const whRows: [string, string][] = [
-    ['Статус:', dispatch.status === 'ISSUED' ? 'ИЗДАДЕНА (Раздолжена)' : 'НАЦРТ'],
-    ['Издал:', dispatch.issuedBy || 'Магационер IMFEX'],
-    ['Примил:', dispatch.receivedBy || customerName],
+    ['Статус на испратница:', dispatch.status === 'ISSUED' ? 'ИЗДАДЕНА (Раздолжена)' : dispatch.status === 'DELIVERED' ? 'ИСПОРАЧАНА' : 'НАЦРТ'],
+    ['Издал од магацин:', dispatch.issuedBy || 'Магационер IMFEX'],
+    ['Примил на локација:', dispatch.receivedBy || customerName],
   ];
   whRows.forEach(([k, v], i) => {
-    const ry = y + 11 + i * 4.8;
+    const ry = y + 11.8 + i * 5;
     pdf.setFont(fontName, 'normal');
-    pdf.setFontSize(7.8);
+    pdf.setFontSize(8);
     pdf.setTextColor(...COLORS.slate500);
     pdf.text(k, rx, ry);
     pdf.setFont(fontName, 'bold');
-    pdf.setTextColor(...COLORS.slate900);
-    pdf.text(v, rEdge, ry, { align: 'right', maxWidth: colW - 22 });
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(v, rEdge, ry, { align: 'right', maxWidth: colW - 36 });
   });
-  y += 32;
+  y += dispCardH + 7;
 
-  // Items Table
+  // Items Table (v3 rounded dark navy header bar + hairline row dividers)
   const drawDispTableHeader = () => {
     pdf.setFillColor(...COLORS.navy);
-    pdf.rect(margin, y, contentWidth, 8.5, 'F');
+    pdf.roundedRect(margin, y, contentWidth, 9, 1.5, 1.5, 'F');
     pdf.setFont(fontName, 'bold');
     pdf.setFontSize(7.5);
     pdf.setTextColor(...COLORS.white);
-    pdf.text('Р.БР.', margin + 5, y + 5.6, { align: 'center' });
-    pdf.text('ШИФРА', margin + 14, y + 5.6);
-    pdf.text('НАЗИВ НА ПРОИЗВОД / ОПРЕМА', margin + 40, y + 5.6);
-    pdf.text('СЕРИСКИ БР.', margin + contentWidth - 52, y + 5.6);
-    pdf.text('КОЛ.', margin + contentWidth - 10, y + 5.6, { align: 'center' });
-    y += 8.5;
+    pdf.text('#', margin + 4.5, y + 5.8, { align: 'center' });
+    pdf.text('ШИФРА', margin + 12, y + 5.8);
+    pdf.text('ПРОИЗВОДИ / ОПРЕМА', margin + 38, y + 5.8);
+    pdf.text('СЕРИСКИ БР.', margin + contentWidth - 48, y + 5.8);
+    pdf.text('КОЛ.', margin + contentWidth - 10, y + 5.8, { align: 'center' });
+    y += 9.5;
   };
   drawDispTableHeader();
 
   for (let idx = 0; idx < (dispatch.items || []).length; idx++) {
     const item = dispatch.items[idx];
-    const titleLines = pdf.splitTextToSize(item.title || 'Производ', contentWidth - 96);
-    const rowH = Math.max(9, titleLines.length * 4 + 4);
+    const titleLines = pdf.splitTextToSize(item.title || 'Производ', contentWidth - 94);
+    const rowH = Math.max(9.5, titleLines.length * 4 + 4.5);
 
     if (y + rowH > maxBodyY) {
       pdf.addPage();
@@ -1316,88 +1485,82 @@ export async function generateDispatchNoteVectorPdf(
     }
 
     if (idx % 2 === 1) {
-      pdf.setFillColor(...COLORS.slate50);
+      pdf.setFillColor(...COLORS.rowAlt);
       pdf.rect(margin, y, contentWidth, rowH, 'F');
     }
     pdf.setDrawColor(...COLORS.slate200);
     pdf.setLineWidth(0.2);
-    pdf.rect(margin, y, contentWidth, rowH, 'S');
+    pdf.line(margin, y + rowH, margin + contentWidth, y + rowH);
 
     pdf.setFont(fontName, 'bold');
-    pdf.setFontSize(8);
+    pdf.setFontSize(8.2);
     pdf.setTextColor(...COLORS.slate500);
-    pdf.text(String(idx + 1), margin + 5, y + 5.2, { align: 'center' });
+    pdf.text(String(idx + 1), margin + 4.5, y + 5.4, { align: 'center' });
 
     pdf.setFont(fontName, 'bold');
     pdf.setTextColor(...COLORS.slate700);
-    pdf.text(item.productCode || 'АРТ', margin + 14, y + 5.2, { maxWidth: 24 });
+    pdf.text(item.productCode || 'АРТ', margin + 12, y + 5.4, { maxWidth: 24 });
 
     pdf.setFont(fontName, 'bold');
-    pdf.setTextColor(...COLORS.slate900);
-    pdf.text(titleLines, margin + 40, y + 5.2);
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(titleLines, margin + 38, y + 5.4);
 
     pdf.setFont(fontName, 'normal');
     pdf.setTextColor(...COLORS.slate700);
-    pdf.text(item.serialNumber || '—', margin + contentWidth - 52, y + 5.2, { maxWidth: 32 });
+    pdf.text(item.serialNumber || '—', margin + contentWidth - 48, y + 5.4, { maxWidth: 30 });
 
     pdf.setFont(fontName, 'bold');
-    pdf.setTextColor(...COLORS.slate900);
-    pdf.text(`${item.quantity} парч.`, margin + contentWidth - 10, y + 5.2, { align: 'center' });
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text(`${item.quantity} парч.`, margin + contentWidth - 10, y + 5.4, { align: 'center' });
 
     y += rowH;
   }
 
   y += 8;
   if (dispatch.notes) {
-    const noteLines = pdf.splitTextToSize(dispatch.notes, contentWidth - 8);
-    const noteH = noteLines.length * 4 + 8;
-    pdf.setFillColor(...COLORS.slate50);
-    pdf.setDrawColor(...COLORS.slate200);
-    pdf.roundedRect(margin, y, contentWidth, noteH, 2, 2, 'FD');
+    const noteLines = pdf.splitTextToSize(dispatch.notes, contentWidth - 10);
+    const noteH = noteLines.length * 4.2 + 9.5;
+    pdf.setFillColor(...COLORS.cardBg);
+    pdf.roundedRect(margin, y, contentWidth, noteH, 2.5, 2.5, 'F');
     pdf.setFont(fontName, 'bold');
-    pdf.setFontSize(7);
-    pdf.setTextColor(...COLORS.slate700);
-    pdf.text('ЗАБЕЛЕШКА ПРИ ИСПОРАКА / МОНТАЖА:', margin + 4, y + 4.8);
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(...COLORS.navy);
+    pdf.text('ЗАБЕЛЕШКА:', margin + 5, y + 5.5);
     pdf.setFont(fontName, 'normal');
-    pdf.setFontSize(8);
-    pdf.text(noteLines, margin + 4, y + 9.2);
-    y += noteH + 6;
+    pdf.setFontSize(8.2);
+    pdf.setTextColor(...COLORS.slate700);
+    pdf.text(noteLines, margin + 5, y + 10.5);
+    y += noteH + 8;
   }
 
-  // Confirmation box
-  pdf.setFillColor(...COLORS.emerald50);
-  pdf.setDrawColor(...COLORS.slate200);
-  pdf.roundedRect(margin, y, contentWidth, 12, 2, 2, 'FD');
-  pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(8);
-  pdf.setTextColor(...COLORS.slate700);
-  pdf.text(
-    'Потврдувам дека горенаведените производи и опрема се примени во исправна состојба и во наведената количина.',
-    margin + 4,
-    y + 7.2,
-    { maxWidth: contentWidth - 8 }
-  );
+  // Ensure bottom section fits cleanly
+  if (y + 72 > maxBodyY) {
+    pdf.addPage();
+    y = drawRunningHeader(pdf, fontName, company.companyName, `ИСПРАТНИЦА ${dispatch.dispatchNumber}`, margin, pageWidth);
+  }
 
-  // Dual signatures
-  const sigY = Math.max(y + 28, pageHeight - 38);
-  pdf.setDrawColor(...COLORS.slate500);
-  pdf.setLineWidth(0.3);
-  pdf.line(margin, sigY, margin + 74, sigY);
-  pdf.line(pageWidth - margin - 74, sigY, pageWidth - margin, sigY);
+  const bottomAnchor = Math.max(y, pageHeight - 90);
+  let by = drawV3PreparedByRow(pdf, fontName, margin, contentWidth, bottomAnchor);
 
   pdf.setFont(fontName, 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(...COLORS.slate700);
-  pdf.text('Издал од магацин / Монтер', margin + 37, sigY + 5, { align: 'center' });
-  pdf.text('Примил (Купувач / Овластено лице)', pageWidth - margin - 37, sigY + 5, { align: 'center' });
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(...COLORS.navy);
+  pdf.text('УСЛОВИ ЗА ПРИЕМ', margin, by);
+  by += 5;
 
   pdf.setFont(fontName, 'normal');
-  pdf.setFontSize(7);
-  pdf.setTextColor(...COLORS.slate500);
-  pdf.text(dispatch.issuedBy || company.companyName, margin + 37, sigY + 9.5, { align: 'center' });
-  pdf.text(dispatch.receivedBy || customerName, pageWidth - margin - 37, sigY + 9.5, { align: 'center' });
+  pdf.setFontSize(7.8);
+  pdf.setTextColor(...COLORS.slate700);
+  const dispTerms = pdf.splitTextToSize(
+    'При приемот проверете ги количината и состојбата на производите. Видливите оштетувања и разликите во количината наведете ги на испратницата. Скриените недостатоци пријавете ги во законскиот рок.',
+    contentWidth
+  );
+  pdf.text(dispTerms, margin, by);
 
-  addPageFooters(pdf, fontName, `${company.companyName} — Испратница: ${dispatch.dispatchNumber}`, false, margin);
+  const sigY = Math.max(by + dispTerms.length * 4 + 10, pageHeight - 48);
+  drawV3ThreeColumnSignatures(pdf, fontName, margin, contentWidth, sigY);
+
+  addPageFooters(pdf, fontName, `${company.companyName} — Документ: ${dispatch.dispatchNumber}`, false, margin);
   return finalizePdf(pdf, filename);
 }
 
